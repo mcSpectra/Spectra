@@ -1,0 +1,549 @@
+/* Spectra Theme Polish v2: cohesive, bug-free styling for all standard & built-in custom views */
+
+/* 0. Fix global theme conflicts introduced by older stylesheets */
+html body[data-interface-view=normal] .profile-v2 .panel,
+html body[data-interface-view=normal] .profile-v2 .profile-stage-card,
+html body[data-interface-view=normal] .profile-v2 .profile-facts-card,
+html body[data-interface-view=normal] .profile-v2 .profile-skins-card{
+  border-radius:var(--theme-radius,8px)!important;
+}
+html body[data-interface-view=normal] .profile-v2 .profile-facts-card .player-info{
+  display:grid!important;
+  grid-template-columns:repeat(2,minmax(0,1fr))!important;
+  gap:10px!important;
+  padding:0!important;
+}
+@media(max-width:960px){
+  html body[data-interface-view=normal] .profile-v2 .profile-facts-card .player-info{
+    grid-template-columns:1fr!important;
+  }
+}
+.versions-search-box,.filter-chip,.versions-help,.instance-preview-card,.fact-tile,.editor-page .editor-tabs,.profile-v2 .profile-stage-card,.profile-v2 .profile-facts-card,.profile-v2 .profile-skins-card{
+  border-radius:var(--theme-radius,8px);
+}
+.filter-chip,.versions-search-box,.auto-vanilla-select,.auto-vanilla-toggle{
+  color:var(--theme-text);
+}
+/* Fix flex/grid card sizing: never collapse .instance-meta into a vertical 1-char pyramid! */
+.instance-card .instance-meta{flex:1 1 180px!important;min-width:140px!important}
+.instance-card .instance-meta h3{word-break:normal!important;overflow-wrap:break-word!important}
+html body[data-interface-view=normal]:not([data-theme=dark]):not([data-theme=legacy]) .instance-list.view-cards>.instance-card .card-actions{
+  max-width:none!important;
+  width:100%!important;
+  margin-left:0!important;
+}
+html body[data-interface-view=normal]:not([data-theme=dark]):not([data-theme=legacy]) .instance-list.view-cards>.instance-card .instance-utilities{
+  display:flex!important;
+  flex-wrap:wrap!important;
+  gap:5px!important;
+}
+
+/* 1. SPECTRA (dark & light) — crisp square pixel-modern identity */
+html body[data-theme=dark][data-color-mode=light] button:not(.primary,.play,.version-play,.store-feature-art,.store-project-tile,.theme-preview-choice,.account-choice):not(.edition-switch>button):not(#navigation>button):not(.window-controls button){
+  background:color-mix(in srgb,var(--theme-text) 6%,var(--theme-panel))!important;
+  border:1px solid color-mix(in srgb,var(--theme-text) 18%,transparent)!important;
+  color:var(--theme-text)!important;
+}
+html body[data-theme=dark][data-color-mode=light] button:not(.primary,.play,.version-play,.window-controls button,#navigation>button):hover{
+  background:color-mix(in srgb,var(--theme-accent) 14%,var(--theme-panel))!important;
+  border-color:var(--theme-accent)!important;
+}
+
+/* 2. MINECRAFT (Normal view) — authentic blocky deepslate UI with 3D beveled green buttons */
+html body[data-theme=minecraft]:not(.builtin-custom-view){
+  --theme-radius:0px;
+  --theme-bg:#181818;
+  --theme-panel:#242424;
+  --theme-text:#f3f3f3;
+  --theme-accent:#52a535;
+  --surface-edge:#3e3e3e;
+  background:#181818!important;
+}
+html body[data-theme=minecraft] *,html body[data-theme=minecraft] *::before,html body[data-theme=minecraft] *::after{
+  border-radius:0!important;
+}
+html body[data-theme=minecraft]:not(.builtin-custom-view) :is(#titlebar,#navigation,#shell>footer){
+  background:#1d1d1d!important;
+  border-color:#353535!important;
+}
+html body[data-theme=minecraft]:not(.builtin-custom-view) #navigation{
+  border-bottom:3px solid #3c8527!important;
+}
+html body[data-theme=minecraft]:not(.builtin-custom-view) :is(.panel,.glass,.instance-card,.version-card,.catalog-card,.empty,dialog,.dropdown,.installed-versions,.versions-help,.editor-tabs,.editor-head,.profile-stage-card,.profile-facts-card,.profile-skins-card,#profileActivity,#networkAccountSettings){
+  background:#242424!important;
+  border:2px solid #3b3b3b!important;
+  box-shadow:inset 0 2px 0 #ffffff0d,inset 0 -2px 0 #00000055!important;
+}
+html body[data-theme=minecraft]:not(.builtin-custom-view) .hero,html body[data-theme=minecraft]:not(.builtin-custom-view) .profile-hero-v2{
+  background:linear-gradient(125deg,#253620,#1f231e 60%,#1d1d1d)!important;
+  border:2px solid #486b3a!important;
+  border-left:4px solid #52a535!important;
+  box-shadow:inset 0 2px 0 #ffffff10,inset 0 -3px 0 #00000055!important;
+}
+html body[data-theme=minecraft]:not(.builtin-custom-view) button:not(.primary,.play,.version-play,#navigation>button,.window-controls button,.modal-close,.banner-dismiss){
+  background:#343434!important;
+  border:2px solid #161616!important;
+  box-shadow:inset 0 2px 0 #ffffff1c,inset 0 -3px 0 #00000048!important;
+  color:#f3f3f3!important;
+}
+html body[data-theme=minecraft]:not(.builtin-custom-view) button:not(.primary,.play,.version-play,#navigation>button,.window-controls button,.modal-close,.banner-dismiss):hover{
+  background:#424242!important;
+  border-color:#686868!important;
+}
+html body[data-theme=minecraft]:not(.builtin-custom-view) :is(.primary,.play,.version-play.primary,#quickPlay,#editorPlay){
+  background:#3c8527!important;
+  border:2px solid #13280d!important;
+  box-shadow:inset 0 2px 0 #6cc349,inset 0 -4px 0 #235316!important;
+  color:#ffffff!important;
+  text-shadow:0 2px 0 #1b4210!important;
+}
+html body[data-theme=minecraft]:not(.builtin-custom-view) :is(.primary,.play,.version-play.primary,#quickPlay,#editorPlay):hover{
+  background:#499c31!important;
+}
+html body[data-theme=minecraft]:not(.builtin-custom-view) :is(input,select,textarea,.versions-search-box,.filter-chip){
+  background:#151515!important;
+  border:2px solid #3c3c3c!important;
+  color:#f3f3f3!important;
+}
+html body[data-theme=minecraft]:not(.builtin-custom-view) .filter-chip:has(input:checked){
+  border-color:#52a535!important;
+  background:#22381c!important;
+}
+
+/* 3. STEAM (Normal view) — authentic modern Steam Desktop */
+html body[data-theme=steam]:not(.builtin-custom-view){
+  --theme-radius:3px;
+  --ui-font:'Segoe UI',Arial,sans-serif;
+  --heading-font:'Segoe UI',Arial,sans-serif;
+  --theme-bg:#1b2838;
+  --theme-panel:#232d3b;
+  --theme-text:#dce3ec;
+  --theme-accent:#1a9fff;
+  --surface-edge:#364457;
+}
+html body[data-theme=steam]:not(.builtin-custom-view) #navigation{
+  height:56px!important;
+  gap:24px!important;
+  padding:0 26px!important;
+  background:#171a21!important;
+  border-bottom:1px solid #2a3340!important;
+}
+html body[data-theme=steam]:not(.builtin-custom-view) #navigation>button{
+  font-size:15px!important;
+  font-weight:600!important;
+  letter-spacing:.04em!important;
+  color:#b8c4d4!important;
+}
+html body[data-theme=steam]:not(.builtin-custom-view) #navigation>button.active{
+  color:#1a9fff!important;
+}
+html body[data-theme=steam]:not(.builtin-custom-view) #main{
+  background:radial-gradient(ellipse at top left,#2a475e44,transparent 50%),linear-gradient(180deg,#202b3a,#171e27 420px)!important;
+}
+html body[data-theme=steam]:not(.builtin-custom-view) :is(.panel,.glass,.instance-card,.version-card,.catalog-card,.installed-versions,.versions-help,.editor-tabs,.editor-head,.profile-stage-card,.profile-facts-card,.profile-skins-card,#profileActivity,#networkAccountSettings,.fact-tile){
+  background:#212b38!important;
+  border:1px solid #324052!important;
+  border-radius:3px!important;
+}
+html body[data-theme=steam]:not(.builtin-custom-view) .hero,html body[data-theme=steam]:not(.builtin-custom-view) .profile-hero-v2{
+  background:linear-gradient(120deg,#2a475e,#1d2d40 65%,#192330)!important;
+  border:1px solid #3a5570!important;
+  border-left:4px solid #1a9fff!important;
+}
+html body[data-theme=steam]:not(.builtin-custom-view) :is(.versions-search-box,.filter-chip,.auto-vanilla-select){
+  background:#161d26!important;
+  border:1px solid #344356!important;
+  border-radius:3px!important;
+}
+html body[data-theme=steam]:not(.builtin-custom-view) .filter-chip:has(input:checked){
+  background:#1f3850!important;
+  border-color:#1a9fff!important;
+}
+html body[data-theme=steam]:not(.builtin-custom-view) :is(.play,#quickPlay,#editorPlay,.version-play.primary){
+  background:linear-gradient(90deg,#6fa720,#588a1b)!important;
+  color:#ffffff!important;
+  border:0!important;
+}
+html body[data-theme=steam]:not(.builtin-custom-view) .primary:not(.play,#quickPlay,#editorPlay,.version-play){
+  background:linear-gradient(90deg,#2d9ff1,#1c74d4)!important;
+  color:#ffffff!important;
+  border:0!important;
+}
+
+/* 4. WINDOWS 11 — clean Fluent Design / Mica (dark & light) */
+html body[data-theme=windows]{
+  --theme-radius:8px;
+  --ui-font:'Segoe UI Variable','Segoe UI',sans-serif;
+  --heading-font:'Segoe UI Variable','Segoe UI',sans-serif;
+}
+html body[data-theme=windows][data-color-mode=dark],html body[data-theme=windows]:not([data-color-mode=light]){
+  --theme-bg:#1c1c1c;
+  --theme-panel:#272727;
+  --theme-text:#f5f5f5;
+  --theme-accent:#60cdff;
+  --surface-edge:#ffffff16;
+  background:radial-gradient(ellipse at top right,#60cdff10,transparent 48%),#1c1c1c!important;
+}
+html body[data-theme=windows][data-color-mode=dark] :is(.panel,.glass,.instance-card,.version-card,.catalog-card,.installed-versions,.versions-help,.editor-tabs,.editor-head,.profile-stage-card,.profile-facts-card,.profile-skins-card,#profileActivity,#networkAccountSettings,dialog){
+  background:#272727!important;
+  border:1px solid #ffffff14!important;
+  box-shadow:inset 0 1px 0 #ffffff0a,0 2px 8px #00000028!important;
+  border-radius:8px!important;
+}
+html body[data-theme=windows][data-color-mode=dark] button:not(.primary,.play,.version-play,#navigation>button,.window-controls button,.modal-close,.text-button,.account){
+  background:#323232!important;
+  border:1px solid #ffffff16!important;
+  color:#f5f5f5!important;
+  border-radius:6px!important;
+}
+html body[data-theme=windows][data-color-mode=dark] button:not(.primary,.play,.version-play,#navigation>button,.window-controls button,.modal-close,.text-button,.account):hover{
+  background:#3c3c3c!important;
+}
+html body[data-theme=windows][data-color-mode=light]{
+  --theme-bg:#f3f3f3!important;
+  --theme-panel:#ffffff!important;
+  --theme-text:#1a1a1a!important;
+  --theme-accent:#0067c0!important;
+  --surface-edge:#00000018!important;
+  background:#f3f3f3!important;
+}
+html body[data-theme=windows][data-color-mode=light] :is(.panel,.glass,.instance-card,.version-card,.catalog-card,.installed-versions,.versions-help,.editor-tabs,.editor-head,.profile-stage-card,.profile-facts-card,.profile-skins-card,#profileActivity,#networkAccountSettings,dialog){
+  background:#ffffff!important;
+  border:1px solid #00000014!important;
+  box-shadow:0 2px 8px #0000000d!important;
+  border-radius:8px!important;
+}
+html body[data-theme=windows][data-color-mode=light] :is(.primary,.play,.version-play.primary,#quickPlay,#editorPlay){
+  background:#0067c0!important;
+  color:#ffffff!important;
+  border:1px solid #0055a0!important;
+}
+html body[data-theme=windows][data-color-mode=light] button:not(.primary,.play,.version-play,#navigation>button,.window-controls button,.modal-close,.text-button,.account){
+  background:#fbfbfb!important;
+  border:1px solid #0000001c!important;
+  color:#1a1a1a!important;
+  border-radius:6px!important;
+}
+html body[data-theme=windows][data-color-mode=light] button:not(.primary,.play,.version-play,#navigation>button,.window-controls button,.modal-close,.text-button,.account):hover{
+  background:#f0f0f0!important;
+}
+
+/* 5. AERO — glossy Frutiger Aero glass with clean readability in light & dark */
+html body[data-theme=aero]{
+  --theme-radius:10px;
+}
+html body[data-theme=aero][data-color-mode=light] :is(.installed-versions,.versions-help,.editor-tabs,.editor-head,.profile-stage-card,.profile-facts-card,.profile-skins-card,#profileActivity,#networkAccountSettings,.versions-search-box,.filter-chip){
+  background:linear-gradient(160deg,#fffffff0,#d9f5f8de)!important;
+  border:1px solid #ffffffdd!important;
+  box-shadow:inset 0 1px 0 #ffffff,0 4px 14px #0a587420!important;
+  color:#0c3b54!important;
+  border-radius:10px!important;
+}
+html body[data-theme=aero][data-color-mode=light] .profile-hero-v2{
+  background:linear-gradient(125deg,#e4fbffeb,#b5eaf4dd)!important;
+  border:1px solid #ffffff!important;
+  border-left:4px solid #1698c7!important;
+}
+html body[data-theme=aero][data-color-mode=light] :is(.fact-tile,.saved-skin){
+  background:#ffffffb8!important;
+  border:1px solid #ffffffdd!important;
+  color:#0c3b54!important;
+}
+html body[data-theme=aero][data-color-mode=dark] :is(.installed-versions,.versions-help,.editor-tabs,.editor-head,.profile-stage-card,.profile-facts-card,.profile-skins-card,#profileActivity,#networkAccountSettings,.versions-search-box,.filter-chip,.fact-tile){
+  background:linear-gradient(155deg,#134254eb,#092a3ce0)!important;
+  border:1px solid #82d9ee55!important;
+  box-shadow:inset 0 1px 0 #b8f1ff28,0 4px 16px #00172b44!important;
+  color:#e8faff!important;
+  border-radius:10px!important;
+}
+html body[data-theme=aero][data-color-mode=dark] .profile-hero-v2{
+  background:linear-gradient(125deg,#1a586be8,#0c3147e0)!important;
+  border:1px solid #82d9ee66!important;
+  border-left:4px solid #59d8f5!important;
+}
+
+/* 6. MODERN — sleek dark minimalism with visible tactile controls */
+html body[data-theme=modern]{
+  --theme-radius:12px;
+  --ui-font:'Segoe UI',system-ui,sans-serif;
+  --heading-font:'Segoe UI',system-ui,sans-serif;
+  --theme-bg:#0d101b;
+  --theme-panel:#151a2b;
+  --theme-text:#eef2ff;
+  --theme-accent:#a78bfa;
+  --surface-edge:#c9d5ff1a;
+  background:radial-gradient(ellipse at 8% 0%,#4c358240,transparent 48%),radial-gradient(ellipse at 92% 95%,#135a6838,transparent 52%),#0d101b!important;
+}
+html body[data-theme=modern] :is(.panel,.glass,.instance-card,.version-card,.catalog-card,.installed-versions,.versions-help,.editor-tabs,.editor-head,.profile-stage-card,.profile-facts-card,.profile-skins-card,#profileActivity,#networkAccountSettings,dialog){
+  background:linear-gradient(160deg,#1a2036f2,#131829f5)!important;
+  border:1px solid #c9d5ff1a!important;
+  box-shadow:inset 0 1px 0 #ffffff0a,0 8px 24px #04060f40!important;
+  border-radius:12px!important;
+}
+html body[data-theme=modern][data-color-mode] button:not(.primary,.play,.version-play,.store-feature-art,.store-project-tile,.theme-preview-choice,.account-choice,#navigation>button,.window-controls button,.modal-close):not(.edition-switch>button){
+  background:#ffffff0d!important;
+  border:1px solid #c9d5ff22!important;
+  color:#eef2ff!important;
+  border-radius:9px!important;
+}
+html body[data-theme=modern][data-color-mode] button:not(.primary,.play,.version-play,.store-feature-art,.store-project-tile,.theme-preview-choice,.account-choice,#navigation>button,.window-controls button,.modal-close):not(.edition-switch>button):hover{
+  background:#a78bfa22!important;
+  border-color:#a78bfa66!important;
+}
+html body[data-theme=modern] :is(.primary,.play,.version-play.primary,#quickPlay,#editorPlay){
+  background:linear-gradient(110deg,#a78bfa,#67d5e8)!important;
+  color:#0f172a!important;
+  font-weight:700!important;
+  border:0!important;
+  border-radius:9px!important;
+}
+
+/* 7. GRADIENT — lush atmospheric frosted panels with readable tactile buttons */
+html body[data-theme=gradient]{
+  --theme-radius:12px;
+}
+html body[data-theme=gradient][data-color-mode] :is(.panel,.glass,.instance-card,.version-card,.catalog-card,.installed-versions,.versions-help,.editor-tabs,.editor-head,.profile-stage-card,.profile-facts-card,.profile-skins-card,#profileActivity,#networkAccountSettings){
+  background:color-mix(in srgb,var(--theme-panel) 80%,transparent)!important;
+  backdrop-filter:blur(12px);
+  -webkit-backdrop-filter:blur(12px);
+  border:1px solid color-mix(in srgb,var(--theme-text) 16%,transparent)!important;
+  border-radius:12px!important;
+}
+html body[data-theme=gradient][data-color-mode] button:not(.primary,.play,.version-play,.store-feature-art,.store-project-tile,.theme-preview-choice,.account-choice,#navigation>button,.window-controls button,.modal-close):not(.edition-switch>button){
+  background:color-mix(in srgb,var(--theme-text) 10%,var(--theme-panel))!important;
+  border:1px solid color-mix(in srgb,var(--theme-text) 20%,transparent)!important;
+  color:var(--theme-text)!important;
+  border-radius:9px!important;
+}
+html body[data-theme=gradient][data-color-mode] button:not(.primary,.play,.version-play,.store-feature-art,.store-project-tile,.theme-preview-choice,.account-choice,#navigation>button,.window-controls button,.modal-close):not(.edition-switch>button):hover{
+  background:color-mix(in srgb,var(--theme-accent) 22%,var(--theme-panel))!important;
+  border-color:var(--theme-accent)!important;
+}
+
+/* 8. LIQUID GLASS — soft liquid glass geometry on all v2 screens */
+html body[data-theme=liquid][data-color-mode] :is(.installed-versions,.versions-help,.editor-tabs,.editor-head,.profile-stage-card,.profile-facts-card,.profile-skins-card,#profileActivity,#networkAccountSettings,.instance-preview-card){
+  background:var(--glass-fill)!important;
+  border:1px solid var(--glass-line)!important;
+  border-radius:14px!important;
+  box-shadow:inset 0 1px 0 #ffffff22,0 6px 20px #07132818!important;
+}
+html body[data-theme=liquid][data-color-mode] :is(.versions-search-box,.filter-chip,.fact-tile,.saved-skin,.auto-vanilla-select){
+  background:var(--glass-input)!important;
+  border:1px solid var(--glass-line)!important;
+  border-radius:10px!important;
+}
+html body[data-theme=liquid][data-color-mode] .profile-hero-v2{
+  border-radius:16px!important;
+  border-left:1px solid var(--glass-line)!important;
+}
+
+/* ============================================================================
+   9. BUILT-IN CUSTOM VIEWS (Steam Library & Official Minecraft Launcher)
+   ============================================================================ */
+
+/* Fix critical bug: keep .version-actions (Play/Download button) visible inside custom views! */
+html body.builtin-custom-view .interface-native .version-card>.version-info,
+html body.builtin-custom-view .interface-native .version-card>.pill{
+  display:none!important;
+}
+html body.builtin-custom-view .interface-native .version-card>.version-actions{
+  display:flex!important;
+  align-items:center;
+  gap:10px;
+}
+html body.builtin-custom-view .interface-native .version-card>.version-actions>[data-delete-version],
+html body.builtin-custom-view .interface-native .version-card>.version-actions>[data-bedrock-delete],
+html body.builtin-custom-view .interface-native .version-card>.version-actions>[data-bedrock-download]{
+  display:none!important;
+}
+/* Hide extra cluttered toolbars inside custom view library pages */
+html body.builtin-custom-view #main:has(.interface-library) :is(.versions-help,.versions-filters,.versions-topbar){
+  display:none!important;
+}
+
+/* 9A. STEAM CUSTOM VIEW — Authentic Steam Desktop Library (left sidebar, hero cover, green Play bar) */
+html body.builtin-custom-view[data-theme=steam]{
+  --reference-bg:#1b2838;
+  --reference-panel:#1c2129;
+  --reference-field:#13171d;
+  --reference-text:#dce3ec;
+  --reference-muted:#8b98a9;
+  --reference-accent:#1a9fff;
+}
+html body.builtin-custom-view[data-theme=steam] #navigation{
+  height:56px!important;
+  background:#171a21!important;
+  border-bottom:1px solid #282f3a!important;
+}
+html body.builtin-custom-view[data-theme=steam] #navigation .reference-tabs>button{
+  font:600 16px/1.2 'Segoe UI',Arial,sans-serif!important;
+  letter-spacing:.04em!important;
+  color:#b8c4d4!important;
+}
+html body.builtin-custom-view[data-theme=steam] #navigation .reference-tabs>button.active{
+  color:#1a9fff!important;
+}
+/* Move Steam library sidebar to the LEFT like real Steam! */
+html body.builtin-custom-view[data-theme=steam] .interface-library{
+  grid-template-columns:265px minmax(0,1fr)!important;
+}
+html body.builtin-custom-view[data-theme=steam] .interface-index{
+  grid-column:1!important;
+  grid-row:1!important;
+  background:#1b2028!important;
+  border-right:1px solid #2b3442!important;
+  padding:10px!important;
+  height:calc(100vh - 138px)!important;
+  max-height:calc(100vh - 138px)!important;
+}
+html body.builtin-custom-view[data-theme=steam] .interface-detail{
+  grid-column:2!important;
+  grid-row:1!important;
+  background:linear-gradient(180deg,#25364a 0%,#1b2838 420px,#171f2b 100%)!important;
+}
+html body.builtin-custom-view[data-theme=steam] .interface-index header{
+  background:linear-gradient(90deg,#26303d,#1e2530)!important;
+  border:1px solid #303b4b!important;
+  border-radius:2px!important;
+  padding:10px 12px!important;
+  font:600 13px 'Segoe UI',Arial,sans-serif!important;
+  text-transform:uppercase;
+  letter-spacing:.06em;
+  margin-bottom:8px!important;
+}
+html body.builtin-custom-view[data-theme=steam] .interface-index input{
+  height:34px!important;
+  padding:6px 10px!important;
+  font:13px 'Segoe UI',Arial,sans-serif!important;
+  background:#12161c!important;
+  border:1px solid #2d3746!important;
+  margin-bottom:8px!important;
+}
+html body.builtin-custom-view[data-theme=steam] .interface-items>button{
+  min-height:32px!important;
+  padding:5px 8px!important;
+  font:13px 'Segoe UI',Arial,sans-serif!important;
+  border-radius:2px!important;
+  color:#b4becb!important;
+}
+html body.builtin-custom-view[data-theme=steam] .interface-items>button.active{
+  background:#2d4a6b!important;
+  color:#ffffff!important;
+}
+html body.builtin-custom-view[data-theme=steam] .interface-items img,
+html body.builtin-custom-view[data-theme=steam] .interface-items .pixel-icon{
+  width:20px!important;
+  height:20px!important;
+}
+html body.builtin-custom-view[data-theme=steam] .interface-cover{
+  height:clamp(220px,28vw,360px)!important;
+}
+html body.builtin-custom-view[data-theme=steam] .interface-native{
+  padding:18px 26px!important;
+  background:linear-gradient(180deg,#00000038,transparent)!important;
+  border-bottom:1px solid #ffffff0d;
+}
+html body.builtin-custom-view[data-theme=steam] .interface-native :is(.play,.version-play,[data-bedrock-play]){
+  height:48px!important;
+  min-height:48px!important;
+  max-height:48px!important;
+  padding:0 28px!important;
+  font:700 18px 'Segoe UI',Arial,sans-serif!important;
+  letter-spacing:.06em;
+  text-transform:uppercase;
+  background:linear-gradient(90deg,#68bd12,#1fb854)!important;
+  border-radius:2px!important;
+  box-shadow:0 4px 14px #00000044!important;
+}
+html body.builtin-custom-view[data-theme=steam] .interface-native [data-multi]{
+  height:48px!important;
+  min-height:48px!important;
+  max-height:48px!important;
+  border-radius:2px!important;
+}
+@media(max-width:760px){
+  html body.builtin-custom-view[data-theme=steam] .interface-library{
+    grid-template-columns:195px minmax(0,1fr)!important;
+  }
+}
+
+/* 9B. MINECRAFT LAUNCHER CUSTOM VIEW — Authentic Official Minecraft Launcher */
+html body.builtin-custom-view[data-theme=minecraft]{
+  --reference-bg:#1e1e1e;
+  --reference-panel:#262626;
+  --reference-text:#ffffff;
+  --reference-muted:#b0b0b0;
+  --reference-accent:#3c8527;
+}
+html body.builtin-custom-view[data-theme=minecraft] #minecraftNavigation{
+  background:#262626!important;
+  border-right:2px solid #121212!important;
+}
+html body.builtin-custom-view[data-theme=minecraft] #minecraftNavigation>button{
+  min-height:66px!important;
+  padding:14px 16px!important;
+  border-bottom:1px solid #191919!important;
+  border-top:0!important;
+  font:700 13px 'Segoe UI',Arial,sans-serif!important;
+  color:#d8d8d8!important;
+}
+html body.builtin-custom-view[data-theme=minecraft] #minecraftNavigation>button.active{
+  background:#1c1c1c!important;
+  color:#ffffff!important;
+  box-shadow:inset 4px 0 0 #3c8527!important;
+}
+html body.builtin-custom-view[data-theme=minecraft] #minecraftNavigation .mc-account{
+  min-height:84px!important;
+  background:#1f1f1f!important;
+  border-bottom:2px solid #121212!important;
+}
+html body.builtin-custom-view[data-theme=minecraft] .interface-cover{
+  height:clamp(280px,40vw,460px)!important;
+  border-bottom:2px solid #121212!important;
+}
+html body.builtin-custom-view[data-theme=minecraft] .interface-index,
+html body.builtin-custom-view[data-theme=minecraft] .interface-native{
+  background:#262626!important;
+  border-top:0!important;
+  padding:16px 20px!important;
+}
+html body.builtin-custom-view[data-theme=minecraft] .interface-picker{
+  background:#1c1c1c!important;
+  border:2px solid #3c3c3c!important;
+  min-height:56px!important;
+  height:56px!important;
+  font:600 13px 'Segoe UI',Arial,sans-serif!important;
+}
+html body.builtin-custom-view[data-theme=minecraft] .interface-picker:hover{
+  border-color:#52a535!important;
+}
+html body.builtin-custom-view[data-theme=minecraft] .interface-native :is(.play,.version-play,[data-bedrock-play]){
+  height:56px!important;
+  min-height:56px!important;
+  max-height:56px!important;
+  background:#3c8527!important;
+  border:2px solid #11260b!important;
+  box-shadow:inset 0 4px 0 #6cc349,inset 0 -4px 0 #225416,0 4px 12px #00000055!important;
+  font:700 22px SpectraPixel,monospace!important;
+  letter-spacing:.08em!important;
+  text-shadow:0 2px 0 #1b4210!important;
+}
+html body.builtin-custom-view[data-theme=minecraft] .interface-native :is(.play,.version-play,[data-bedrock-play]):hover{
+  background:#499c31!important;
+}
+html body.builtin-custom-view[data-theme=minecraft] .interface-native [data-multi]{
+  height:56px!important;
+  min-height:56px!important;
+  max-height:56px!important;
+  background:#343434!important;
+  border:2px solid #161616!important;
+  box-shadow:inset 0 2px 0 #ffffff1a,inset 0 -3px 0 #00000044!important;
+}
+html body.builtin-custom-view[data-theme=minecraft] .reference-links{
+  background:#1b1b1b!important;
+  border-top:1px solid #333!important;
+  border-bottom:1px solid #333!important;
+}
+html body.builtin-custom-view[data-theme=minecraft] .reference-information{
+  background:#181818!important;
+}

@@ -19,6 +19,16 @@ public static class Nbt
  {
   try{var data=Load(path)?.GetValueOrDefault("Data") as Dictionary<string,object>;var name=data?.GetValueOrDefault("LevelName")?.ToString()??Path.GetFileName(Path.GetDirectoryName(path));var time=data?.GetValueOrDefault("LastPlayed") is long milliseconds?DateTimeOffset.FromUnixTimeMilliseconds(milliseconds).UtcDateTime:(DateTime?)null;return(name!,time);}catch(Exception){return(Path.GetFileName(Path.GetDirectoryName(path))!,null);}
  }
+ public static string WorldSeed(string path)
+ {
+  try{
+   var data=Load(path)?.GetValueOrDefault("Data") as Dictionary<string,object>;
+   if(data==null)return "";
+   if(data.GetValueOrDefault("WorldGenSettings") is Dictionary<string,object> gen&&gen.GetValueOrDefault("seed") is long modernSeed)return modernSeed.ToString();
+   if(data.GetValueOrDefault("RandomSeed") is long legacySeed)return legacySeed.ToString();
+   return "";
+  }catch{return "";}
+ }
  public sealed class NbtList(byte elementType):List<object>{public byte ElementType {get;}=elementType;}
  public static void Save(string path,Dictionary<string,object> root,bool compressed=false){
   var temp=path+".tmp";try{using(var file=File.Create(temp)){using Stream stream=compressed?new GZipStream(file,CompressionMode.Compress):file;using var writer=new BinaryWriter(stream,Encoding.UTF8);writer.Write((byte)10);String(writer,"");Write(writer,root);}

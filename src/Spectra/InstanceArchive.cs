@@ -49,25 +49,76 @@ public sealed class InstanceArchive(Store store,GameService game,Action<object> 
   catch{if(instance!=null){var folder=Path.Combine(store.Root,"instances",instance.Id);if(Directory.Exists(folder))Directory.Delete(folder,true);}throw;}
   finally{gate.Release();}
  }
- public async Task Export(string id,string destination,bool worlds,string target)
+ public async Task Export(string id,string destination,bool worlds,string target,bool allowRunning=false)
  {
-  var instance=store.Get(id);if(target=="multimc"&&(instance.Loader is "quilt" or "neoforge"))throw new IOException("Для Quilt / NeoForge выберите Prism Launcher");if(game.Running.ContainsKey(id))throw new IOException("Закройте игру перед экспортом");var root=store.Folder(instance);string? iconPath=null;if(Uri.TryCreate(instance.Icon,UriKind.Absolute,out var iconUri)&&iconUri.Host=="data.spectra.local")iconPath=Store.SafePath(store.Root,Uri.UnescapeDataString(iconUri.AbsolutePath.TrimStart('/')));var temp=destination+"."+Guid.NewGuid().ToString("N")+".part";
+  var instance=store.Get(id);if(target=="multimc"&&(instance.Loader is "quilt" or "neoforge"))throw new IOException("Для Quilt / NeoForge выберите Prism Launcher");if(!allowRunning&&game.Running.ContainsKey(id))throw new IOException("Закройте игру перед экспортом");var root=store.Folder(instance);string? iconPath=null;if(Uri.TryCreate(instance.Icon,UriKind.Absolute,out var iconUri)&&iconUri.Host=="data.spectra.local")iconPath=Store.SafePath(store.Root,Uri.UnescapeDataString(iconUri.AbsolutePath.TrimStart('/')));var temp=destination+"."+Guid.NewGuid().ToString("N")+".part";
   try
   {
    await Task.Run(()=>
    {
-    using var zip=ZipFile.Open(temp,ZipArchiveMode.Create);var components=new JsonArray(new JsonObject{["uid"]="net.minecraft",["version"]=instance.Version,["important"]=true});
-    if(instance.Loader!="vanilla"){var uid=Loaders.Single(x=>x.Value==instance.Loader).Key;components.Add(new JsonObject{["uid"]=uid,["version"]=instance.LoaderVersion});if(instance.Loader=="fabric")components.Add(new JsonObject{["uid"]="net.fabricmc.intermediary",["version"]=instance.Version});}
+    using var zip=ZipFile.Open(temp,ZipArchiveMode.Create);
     void Text(string name,string content){using var writer=new StreamWriter(zip.CreateEntry(name).Open(),new UTF8Encoding(false));writer.Write(content);}
-    Text("mmc-pack.json",new JsonObject{["formatVersion"]=1,["components"]=components}.ToJsonString());
-    Text("instance.cfg","[General]\nInstanceType=OneSix\nname="+instance.Name.Replace("\\","\\\\").Replace("\r"," ").Replace("\n"," ")+"\ntotalTimePlayed="+((long)(game.Playtime.Snapshot().Items.FirstOrDefault(e=>e.Key==PlaytimeService.Key(id,instance.Version))?.Seconds??0)).ToString()+"\niconKey="+(iconPath!=null&&File.Exists(iconPath)?"spectra":"default")+"\nOverrideMemory=true\nMinMemAlloc="+instance.Settings.MinRam+"\nMaxMemAlloc="+instance.Settings.MaxRam+"\n");
-    if(iconPath!=null&&File.Exists(iconPath))zip.CreateEntryFromFile(iconPath,"spectra.png",CompressionLevel.Fastest);
-    var opts=new EnumerationOptions{RecurseSubdirectories=true,AttributesToSkip=FileAttributes.ReparsePoint};int count=0;
-    foreach(var file in Directory.EnumerateFiles(root,"*",opts))
+    var opts=new EnumerationOptions{RecurseSubdirectories=true,AttributesToSkip=FileAttributes.ReparsePoint};
+    void CopyFiles(string entryPrefix)
     {
-     var relative=Path.GetRelativePath(root,file).Replace('\\','/');var first=relative.Split('/')[0];
-     if(first is "versions" or "libraries" or "assets" or "natives" or "logs" or "crash-reports"||(!worlds&&(first is "saves" or "screenshots"))||Path.GetFileName(file) is "launcher_accounts.json" or "launcher_profiles.json" or "usercache.json")continue;
-     if(++count>50000)throw new IOException("Слишком много файлов для экспорта");zip.CreateEntryFromFile(file,".minecraft/"+relative,CompressionLevel.Fastest);
+     int count=0;
+     foreach(var file in Directory.EnumerateFiles(root,"*",opts))
+     {
+      var relative=Path.GetRelativePath(root,file).Replace('\\','/');var first=relative.Split('/')[0];
+      if(first is "versions" or "libraries" or "assets" or "natives" or "logs" or "crash-reports"||(!worlds&&(first is "saves" or "screenshots"))||Path.GetFileName(file) is "launcher_accounts.json" or "launcher_profiles.json" or "usercache.json")continue;
+      if(++count>50000)throw new IOException("Слишком много файлов для экспорта");
+      try{zip.CreateEntryFromFile(file,entryPrefix+relative,CompressionLevel.Fastest);}
+      catch when(allowRunning){}
+     }
+    }
+    if(target=="modrinth")
+    {
+     var deps=new JsonObject{["minecraft"]=instance.Version};
+     if(instance.Loader!="vanilla"&&!string.IsNullOrWhiteSpace(instance.LoaderVersion))
+     {
+      var key=instance.Loader switch{"fabric"=>"fabric-loader","quilt"=>"quilt-loader","neoforge"=>"neoforge",_=>"forge"};
+      deps[key]=instance.LoaderVersion;
+     }
+     var mrIndex=new JsonObject
+     {
+      ["formatVersion"]=1,
+      ["game"]="minecraft",
+      ["versionId"]="1.0.0",
+      ["name"]=instance.Name,
+      ["summary"]="Exported from Spectra",
+      ["files"]=new JsonArray(),
+      ["dependencies"]=deps
+     };
+     Text("modrinth.index.json",mrIndex.ToJsonString());
+     CopyFiles("overrides/");
+    }
+    else if(target=="curseforge")
+    {
+     var modLoaders=new JsonArray();
+     if(instance.Loader!="vanilla"&&!string.IsNullOrWhiteSpace(instance.LoaderVersion))
+      modLoaders.Add(new JsonObject{["id"]=instance.Loader+"-"+instance.LoaderVersion,["primary"]=true});
+     var manifest=new JsonObject
+     {
+      ["minecraft"]=new JsonObject{["version"]=instance.Version,["modLoaders"]=modLoaders},
+      ["manifestType"]="minecraftModpack",
+      ["manifestVersion"]=1,
+      ["name"]=instance.Name,
+      ["version"]="1.0.0",
+      ["author"]="Spectra",
+      ["files"]=new JsonArray(),
+      ["overrides"]="overrides"
+     };
+     Text("manifest.json",manifest.ToJsonString());
+     CopyFiles("overrides/");
+    }
+    else
+    {
+     var components=new JsonArray(new JsonObject{["uid"]="net.minecraft",["version"]=instance.Version,["important"]=true});
+     if(instance.Loader!="vanilla"){var uid=Loaders.Single(x=>x.Value==instance.Loader).Key;components.Add(new JsonObject{["uid"]=uid,["version"]=instance.LoaderVersion});if(instance.Loader=="fabric")components.Add(new JsonObject{["uid"]="net.fabricmc.intermediary",["version"]=instance.Version});}
+     Text("mmc-pack.json",new JsonObject{["formatVersion"]=1,["components"]=components}.ToJsonString());
+     Text("instance.cfg","[General]\nInstanceType=OneSix\nname="+instance.Name.Replace("\\","\\\\").Replace("\r"," ").Replace("\n"," ")+"\ntotalTimePlayed="+((long)(game.Playtime.Snapshot().Items.FirstOrDefault(e=>e.Key==PlaytimeService.Key(id,instance.Version))?.Seconds??0)).ToString()+"\niconKey="+(iconPath!=null&&File.Exists(iconPath)?"spectra":"default")+"\nOverrideMemory=true\nMinMemAlloc="+instance.Settings.MinRam+"\nMaxMemAlloc="+instance.Settings.MaxRam+"\n");
+     if(iconPath!=null&&File.Exists(iconPath))zip.CreateEntryFromFile(iconPath,"spectra.png",CompressionLevel.Fastest);
+     CopyFiles(".minecraft/");
     }
    });File.Move(temp,destination,true);
   }

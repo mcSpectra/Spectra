@@ -24,7 +24,7 @@ public sealed class GameService(Store store, Authentication auth, Action<object>
  readonly SharedLibraries sharedLibraries=new(store);
  MinecraftLauncher CreateLauncher(string root)
  {
-  var path=new MinecraftPath(root){Assets=Path.Combine(store.Root,"cache","assets"),Library=Path.Combine(store.Root,"cache","libraries")};
+  var path=new MinecraftPath(root){Assets=Path.Combine(store.Root,"cache","assets"),Library=sharedLibraries.LibrariesRoot,Versions=sharedLibraries.VersionsRoot};
   var parameters=MinecraftLauncherParameters.CreateDefault(path,Net.Http);
   var extractors=DefaultFileExtractors.CreateDefault(Net.Http,parameters.RulesEvaluator!,parameters.JavaPathResolver!);extractors.Java=null;parameters.FileExtractors=extractors.ToExtractorCollection();
   parameters.GameInstaller=new ParallelGameInstaller(Math.Clamp(Environment.ProcessorCount,2,4),16,256,Net.Http);
@@ -32,10 +32,20 @@ public sealed class GameService(Store store, Authentication auth, Action<object>
  }
  readonly ConcurrentDictionary<string,JsonNode> metadata=new();
  JsonNode? manifest;
+ static void CollectBaseVersions(string versionsFolder,HashSet<string> ids)
+ {
+  if(!Directory.Exists(versionsFolder))return;
+  foreach(var folder in Directory.EnumerateDirectories(versionsFolder).Take(2000)){
+   var id=Path.GetFileName(folder);var json=Path.Combine(folder,id+".json");var jar=Path.Combine(folder,id+".jar");
+   try{if(!File.Exists(jar)||new FileInfo(jar).Length==0||!File.Exists(json)||new FileInfo(json).Length>8*1024*1024)continue;var node=JsonNode.Parse(File.ReadAllText(json));if(node.Str("id")==id&&node?["inheritsFrom"]==null)ids.Add(id);}catch{}
+  }
+ }
  public string[] InstalledJava()
  {
-  var root=Path.Combine(store.Root,"instances");var ids=new HashSet<string>(StringComparer.Ordinal);if(!Directory.Exists(root))return [];
-  foreach(var instance in Directory.EnumerateDirectories(root).Take(1000)){var versionsFolder=Path.Combine(instance,".minecraft","versions");if(!Directory.Exists(versionsFolder))continue;foreach(var folder in Directory.EnumerateDirectories(versionsFolder).Take(2000)){var id=Path.GetFileName(folder);var json=Path.Combine(folder,id+".json");var jar=Path.Combine(folder,id+".jar");try{if(!File.Exists(jar)||new FileInfo(jar).Length==0||!File.Exists(json)||new FileInfo(json).Length>8*1024*1024)continue;var node=JsonNode.Parse(File.ReadAllText(json));if(node.Str("id")==id&&node?["inheritsFrom"]==null)ids.Add(id);}catch{}}}
+  var ids=new HashSet<string>(StringComparer.Ordinal);
+  CollectBaseVersions(sharedLibraries.VersionsRoot,ids);
+  var root=Path.Combine(store.Root,"instances");
+  if(Directory.Exists(root))foreach(var instance in Directory.EnumerateDirectories(root).Take(1000))CollectBaseVersions(Path.Combine(instance,".minecraft","versions"),ids);
   return ids.OrderByDescending(id=>id,StringComparer.Ordinal).ToArray();
  }
  public async Task InstallVersion(string version)
@@ -50,14 +60,17 @@ public sealed class GameService(Store store, Authentication auth, Action<object>
  public void DeleteVersion(string version)
  {
   if(!System.Text.RegularExpressions.Regex.IsMatch(version,@"\A[A-Za-z0-9_.-]+\z")||version is "." or "..")throw new IOException("Неверная версия");
-  if(Running.ContainsKey("vanilla"))throw new IOException("Закройте Minecraft");
+  if(Running.ContainsKey("vanilla")||Activities.Any(x=>Running.ContainsKey(x.Key)&&x.Value.Version==version))throw new IOException("Закройте Minecraft");
+  var sharedDir=Store.SafePath(sharedLibraries.VersionsRoot,version);if(Directory.Exists(sharedDir))Directory.Delete(sharedDir,true);
   var root=Path.Combine(store.Root,"instances","vanilla",".minecraft");
   var directory=Store.SafePath(root,"versions/"+version);if(Directory.Exists(directory))Directory.Delete(directory,true);
  }
  public string[] InstalledVanilla()
  {
-  var root=Path.Combine(store.Root,"instances","vanilla",".minecraft","versions");
-  return !Directory.Exists(root)?[]:Directory.EnumerateDirectories(root).Select(Path.GetFileName).Where(id=>id!=null&&File.Exists(Path.Combine(root,id,id+".jar"))&&File.Exists(Path.Combine(root,id,id+".json"))).Select(id=>id!).ToArray();
+  var ids=new HashSet<string>(StringComparer.Ordinal);
+  CollectBaseVersions(sharedLibraries.VersionsRoot,ids);
+  CollectBaseVersions(Path.Combine(store.Root,"instances","vanilla",".minecraft","versions"),ids);
+  return ids.OrderByDescending(id=>id,StringComparer.Ordinal).ToArray();
  }
  public async Task<JsonNode> Versions() => (await Manifest())["versions"]!.DeepClone();
  async Task<JsonNode> Manifest() => manifest??=await Net.Get("https://piston-meta.mojang.com/mc/game/version_manifest_v2.json");
@@ -152,9 +165,86 @@ public sealed class GameService(Store store, Authentication auth, Action<object>
   foreach(var client in clients){var index=store.Config.MultiClients.FindIndex(c=>c.Id==client.Id);if(index>=0)store.Config.MultiClients[index]=client;else store.Config.MultiClients.Add(client);}store.Config.MultiClientCount=clients.Length;store.Save();if(!Running.ContainsKey(id))await Launch(id);
   foreach(var client in clients.Where(c=>!Running.ContainsKey("multi-"+id+"-"+c.Id)))await Launch(id,session:Authentication.OfflineSession(client.Name),client:client);
  }
+ public async Task<string> RecommendedLoader(string version,string loader)
+ {
+  if(loader=="vanilla")return "";
+  if(loader is "fabric" or "quilt")
+  {
+   var host=loader=="fabric"?"https://meta.fabricmc.net/v2":"https://meta.quiltmc.org/v3";
+   var list=(await Net.Get(host+"/versions/loader/"+Uri.EscapeDataString(version))).AsArray();
+   var chosen=list.FirstOrDefault(x=>x?["loader"]?["stable"]?.GetValue<bool>()==true)??list.FirstOrDefault();
+   return chosen?["loader"].Str("version")??"";
+  }
+  if(loader=="forge")
+  {
+   var versions=await new ForgeInstaller(new MinecraftLauncher()).GetForgeVersions(version);
+   return (versions.FirstOrDefault(x=>x.IsRecommendedVersion)??versions.FirstOrDefault())?.ForgeVersionName??"";
+  }
+  if(loader=="neoforge")
+  {
+   var versions=await new NeoForgeInstaller(new MinecraftLauncher()).GetForgeVersions(version);
+   return (versions.FirstOrDefault(x=>!x.VersionName.Contains("beta"))??versions.FirstOrDefault())?.VersionName??"";
+  }
+  return "";
+ }
+ static string FolderFingerprint(string sourceRoot,string targetVersion,string targetLoader)
+ {
+  var sb=new System.Text.StringBuilder(targetVersion).Append('|').Append(targetLoader);
+  foreach(var sub in new[]{"mods","resourcepacks","shaderpacks"})
+  {
+   var dir=Path.Combine(sourceRoot,sub);sb.Append('|').Append(sub).Append(':');
+   if(!Directory.Exists(dir))continue;
+   foreach(var f in Directory.EnumerateFiles(dir).OrderBy(x=>x,StringComparer.OrdinalIgnoreCase))
+   {
+    var info=new FileInfo(f);sb.Append(Path.GetFileName(f)).Append('=').Append(info.Length).Append('@').Append(info.LastWriteTimeUtc.Ticks).Append(';');
+   }
+  }
+  return Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(sb.ToString())));
+ }
+ static void SyncAutoVanillaDirectory(string sourceRoot,string destRoot)
+ {
+  Directory.CreateDirectory(destRoot);
+  var opts=new EnumerationOptions{RecurseSubdirectories=true,AttributesToSkip=FileAttributes.ReparsePoint,IgnoreInaccessible=true};
+  foreach(var sub in new[]{"mods","resourcepacks","shaderpacks"})
+  {
+   var src=Path.Combine(sourceRoot,sub);var dst=Path.Combine(destRoot,sub);
+   if(Directory.Exists(dst))Directory.Delete(dst,true);
+   if(!Directory.Exists(src))continue;
+   Directory.CreateDirectory(dst);
+   foreach(var file in Directory.EnumerateFiles(src,"*",opts))
+   {
+    if((File.GetAttributes(file)&FileAttributes.ReparsePoint)!=0)continue;
+    var target=Store.SafePath(dst,Path.GetRelativePath(src,file));
+    Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+    File.Copy(file,target,true);
+   }
+  }
+  var cfgSrc=Path.Combine(sourceRoot,"config");var cfgDst=Path.Combine(destRoot,"config");
+  if(Directory.Exists(cfgSrc)&&!Directory.Exists(cfgDst))
+  {
+   foreach(var file in Directory.EnumerateFiles(cfgSrc,"*",opts))
+   {
+    if((File.GetAttributes(file)&FileAttributes.ReparsePoint)!=0)continue;
+    var target=Store.SafePath(cfgDst,Path.GetRelativePath(cfgSrc,file));
+    Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+    File.Copy(file,target,true);
+   }
+  }
+  foreach(var file in new[]{"options.txt","servers.dat"})
+  {
+   var src=Path.Combine(sourceRoot,file);var dst=Path.Combine(destRoot,file);
+   if(File.Exists(src)&&!File.Exists(dst))File.Copy(src,dst,false);
+  }
+ }
  public async Task Launch(string id,string targetKind="",string target="",MSession? session=null,MultiClientProfile? client=null)
  {
   var i=store.Get(id);
+  string? customRoot=null;
+  Instance? autoPack=null;
+  if(id=="vanilla"&&client==null&&store.Config.VersionAutoVanilla.TryGetValue(i.Version,out var autoPackId)&&!string.IsNullOrEmpty(autoPackId))
+  {
+   autoPack=store.Config.Instances.FirstOrDefault(x=>x.Id==autoPackId&&x.AutoVanilla);
+  }
   if(client!=null&&Running.ContainsKey("multi-"+i.Id+"-"+client.Id))throw new IOException("Дополнительный клиент уже запущен");
   if(client!=null){var original=store.Folder(i);id="multi-"+i.Id+"-"+client.Id;i=i with {Id=id,Name=i.Name+" · "+client.Name,Settings=i.Settings with {}};var isolated=store.Folder(i);await Task.Run(()=>{foreach(var directory in new[]{"mods","config","resourcepacks","shaderpacks"}){var source=Path.Combine(original,directory);var dest=Path.Combine(isolated,directory);if(!Directory.Exists(source))continue;if(Directory.Exists(dest))Directory.Delete(dest,true);foreach(var path in Directory.EnumerateFiles(source,"*",new EnumerationOptions{RecurseSubdirectories=true,AttributesToSkip=FileAttributes.ReparsePoint})){if((File.GetAttributes(path)&FileAttributes.ReparsePoint)!=0)continue;var copiedFile=Store.SafePath(dest,Path.GetRelativePath(source,path));Directory.CreateDirectory(Path.GetDirectoryName(copiedFile)!);File.Copy(path,copiedFile,true);}}foreach(var file in new[]{"options.txt","servers.dat"})if(File.Exists(Path.Combine(original,file)))File.Copy(Path.Combine(original,file),Path.Combine(isolated,file),true);});}
   Store.Validate(i.Settings);var activityTarget=target;
@@ -166,8 +256,33 @@ public sealed class GameService(Store store, Authentication auth, Action<object>
    if(session==null)await auth.Login(false);
    session??=auth.Session??throw new IOException("Войдите в аккаунт");
    foreach(var old in recentLogs.Keys.Where(key=>key!=id&&!Running.ContainsKey(key)).Take(Math.Max(0,recentLogs.Count-7)))recentLogs.TryRemove(old,out _);recentLogs[id]=new();stopped.TryRemove(id,out _);
+   if(autoPack!=null)
+   {
+    var loader=autoPack.Loader;
+    var loaderVer=loader=="vanilla"?"":(autoPack.Version==i.Version&&!string.IsNullOrEmpty(autoPack.LoaderVersion)?autoPack.LoaderVersion:await RecommendedLoader(i.Version,loader));
+    if(loader!="vanilla"&&string.IsNullOrEmpty(loaderVer))throw new IOException($"Загрузчик {loader} недоступен для Minecraft {i.Version}");
+    var safeVer=System.Text.RegularExpressions.Regex.Replace(i.Version,@"[^A-Za-z0-9_.-]","_");
+    customRoot=Path.Combine(store.Root,"instances","autovanilla-"+autoPack.Id+"-"+safeVer,".minecraft");
+    Directory.CreateDirectory(customRoot);
+    var sourceRoot=store.Folder(autoPack);
+    var fingerprint=FolderFingerprint(sourceRoot,i.Version,loader)+"|keep:"+store.Config.Preferences.KeepIncompatibleMods;
+    var markerPath=Path.Combine(customRoot,".spectra-autovanilla.json");
+    var existingMarker=File.Exists(markerPath)?await File.ReadAllTextAsync(markerPath):"";
+    if(existingMarker.Trim()!=fingerprint)
+    {
+     emit(new{type="progress",instanceId=id,message=$"Синхронизация автованилла сборки «{autoPack.Name}» под {i.Version}…",percent=5});
+     await Task.Run(()=>SyncAutoVanillaDirectory(sourceRoot,customRoot));
+     if(autoPack.Version!=i.Version||loader!=autoPack.Loader)
+     {
+      var workingSources=new Dictionary<string,ContentTrack>(autoPack.ContentSources,StringComparer.OrdinalIgnoreCase);
+      await new ContentMigration(store,emit).MigrateFolder(customRoot,i.Version,loader,workingSources,null,id,store.Config.Preferences.KeepIncompatibleMods);
+     }
+     await File.WriteAllTextAsync(markerPath,fingerprint);
+    }
+    i=i with {Name=i.Name+" · "+autoPack.Name,Loader=loader,LoaderVersion=loaderVer,Settings=autoPack.Settings with {}};
+   }
    var java=await Java(i);await sharedLibraries.Prepare();Gpu(java,i.Settings.Gpu);
-   var root=store.Folder(i);var launcher=CreateLauncher(root);
+   var root=customRoot??store.Folder(i);var launcher=CreateLauncher(root);
    long lastProgress=0;
    launcher.FileProgressChanged+=(s,e)=>{var now=Environment.TickCount64;if(now-lastProgress<150)return;lastProgress=now;emit(new{type="progress",instanceId=id,message=e.Name,percent=e.TotalTasks>0?(double)e.ProgressedTasks/e.TotalTasks*100:0});};
    long lastBytes=0;
@@ -180,13 +295,23 @@ public sealed class GameService(Store store, Authentication auth, Action<object>
     if(string.IsNullOrEmpty(i.LoaderVersion))throw new IOException("Выберите версию загрузчика");
     var host=i.Loader=="fabric"?"https://meta.fabricmc.net/v2":"https://meta.quiltmc.org/v3";
     var profile=await Net.Get(host+"/versions/loader/"+Uri.EscapeDataString(i.Version)+"/"+Uri.EscapeDataString(i.LoaderVersion)+"/profile/json");version=profile.Str("id");
-    var file=Store.SafePath(root,"versions/"+version+"/"+version+".json");Directory.CreateDirectory(Path.GetDirectoryName(file)!);await File.WriteAllTextAsync(file,profile.ToJsonString());
+    var file=Store.SafePath(sharedLibraries.VersionsRoot,version+"/"+version+".json");Directory.CreateDirectory(Path.GetDirectoryName(file)!);await File.WriteAllTextAsync(file,profile.ToJsonString());
     launcher=CreateLauncher(root);AttachBytes(launcher);
    }
    if(i.Loader=="forge") version=await new ForgeInstaller(launcher).Install(i.Version,i.LoaderVersion,new ForgeInstallOptions{JavaPath=java,InstallerOutput=new Progress<string>(line=>emit(new{type="log",instanceId=id,line=Redact(line)}))});
    if(i.Loader=="neoforge") version=await new NeoForgeInstaller(launcher).Install(i.Version,i.LoaderVersion,new NeoForgeInstallOptions{JavaPath=java,InstallerOutput=new Progress<string>(line=>emit(new{type="log",instanceId=id,line=Redact(line)}))});
    if(i.Loader!="vanilla") await launcher.InstallAsync(version);
    var process=await launcher.BuildProcessAsync(version,new MLaunchOption{Session=session,JavaPath=java,MinimumRamMb=i.Settings.MinRam,MaximumRamMb=i.Settings.MaxRam,ScreenWidth=i.Settings.Width,ScreenHeight=i.Settings.Height,GameLauncherName="Spectra",GameLauncherVersion=BuildIdentity.Version});
+   if(!string.IsNullOrEmpty(i.CustomJar))
+   {
+    var customJarPath=Path.Combine(Path.GetDirectoryName(root)!,i.CustomJar);
+    if(File.Exists(customJarPath))
+    {
+     var vanillaJar=Path.Combine(sharedLibraries.VersionsRoot,i.Version,i.Version+".jar");
+     if(process.StartInfo.ArgumentList.Count>0){for(int idx=0;idx<process.StartInfo.ArgumentList.Count;idx++)if(process.StartInfo.ArgumentList[idx].Contains(vanillaJar,StringComparison.OrdinalIgnoreCase))process.StartInfo.ArgumentList[idx]=process.StartInfo.ArgumentList[idx].Replace(vanillaJar,customJarPath,StringComparison.OrdinalIgnoreCase);}
+     else if(process.StartInfo.Arguments.Contains(vanillaJar,StringComparison.OrdinalIgnoreCase))process.StartInfo.Arguments=process.StartInfo.Arguments.Replace(vanillaJar,customJarPath,StringComparison.OrdinalIgnoreCase);
+    }
+   }
    var elyName=client?.ElyName??(auth.IsOffline?auth.ActiveAccount?.ElyName:"");
    if(!string.IsNullOrEmpty(elyName)){try{var agent=await OfflineSkinBridge.Agent(store);var bridge=OfflineSkinBridge.Shared;await bridge.Register(client?.Name??auth.Profile.Str("name"),elyName);var arg="-javaagent:"+agent+"="+bridge.Url;if(process.StartInfo.ArgumentList.Count>0)process.StartInfo.ArgumentList.Insert(0,arg);else process.StartInfo.Arguments="\""+arg+"\" "+process.StartInfo.Arguments;}catch(Exception error) when(error is IOException or System.Net.Http.HttpRequestException or TaskCanceledException){emit(new{type="progress",instanceId=id,message="Ely.by недоступен. Запускаем игру со стандартным скином.",percent=100});}}
    if(targetKind!=""){

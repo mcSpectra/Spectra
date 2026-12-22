@@ -1,11 +1,24 @@
+using System.IO;
 using System.Text.Json.Nodes;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Media;
+using System.Windows.Media.Imaging;
 namespace Spectra;
 public sealed partial class SocialDesktop
 {
+ static ImageSource? spectraLogo;
+ static ImageSource? SpectraLogo()
+ {
+  if(spectraLogo!=null)return spectraLogo;
+  try{
+   var path=Path.Combine(AppContext.BaseDirectory,"Web","assets","spectra-logo.png");
+   if(!File.Exists(path))return null;
+   var bmp=new BitmapImage();bmp.BeginInit();bmp.CacheOption=BitmapCacheOption.OnLoad;bmp.UriSource=new Uri(path,UriKind.Absolute);bmp.EndInit();bmp.Freeze();
+   return spectraLogo=bmp;
+  }catch{return null;}
+ }
  internal sealed record ToastContent(Border Root,Button Close,Border Lifetime);
  internal ToastContent NotificationContent(string title,string body,JsonNode action)
  {
@@ -13,9 +26,28 @@ public sealed partial class SocialDesktop
   string theme;try{theme=JsonNode.Parse(appearance()).Str("theme");}catch{theme="dark";}
   var font=new[]{"steam","windows","aero","modern","liquid"}.Contains(theme)?new FontFamily("Segoe UI"):MenuFont();
   var layout=new Grid{Margin=new Thickness(12,11,10,11)};layout.ColumnDefinitions.Add(new(){Width=new GridLength(42)});layout.ColumnDefinitions.Add(new(){Width=new GridLength(1,GridUnitType.Star)});layout.ColumnDefinitions.Add(new(){Width=new GridLength(20)});
-  var face=new Grid{Width=34,Height=34,VerticalAlignment=VerticalAlignment.Top,Background=Surface("bg"),Margin=new Thickness(0,2,0,0)};face.Children.Add(new TextBlock{Text=kind=="chat"?"✉":kind=="friend"?"▶":"S",FontFamily=new FontFamily("Segoe UI"),FontSize=19,Foreground=color,HorizontalAlignment=HorizontalAlignment.Center,VerticalAlignment=VerticalAlignment.Center});
-  if(action["avatar"] is JsonNode avatarInfo)_=LoadTrayFace(face,new DesktopIdentity(avatarInfo.Str("name"),avatarInfo.Str("minecraftId"),"online","",false,false,"",avatarInfo.Str("skin")));
-  var avatarBorder=new Border{Child=face,BorderBrush=color,BorderThickness=new Thickness(0,0,2,0),HorizontalAlignment=HorizontalAlignment.Left,VerticalAlignment=VerticalAlignment.Top};layout.Children.Add(avatarBorder);
+  if(action["avatar"] is JsonNode avatarInfo)
+  {
+   var face=new Grid{Width=34,Height=34,VerticalAlignment=VerticalAlignment.Top,Background=Surface("bg"),Margin=new Thickness(0,2,0,0)};
+   face.Children.Add(new TextBlock{Text=kind=="chat"?"✉":kind=="friend"?"▶":"S",FontFamily=new FontFamily("Segoe UI"),FontSize=19,Foreground=color,HorizontalAlignment=HorizontalAlignment.Center,VerticalAlignment=VerticalAlignment.Center});
+   _=LoadTrayFace(face,new DesktopIdentity(avatarInfo.Str("name"),avatarInfo.Str("minecraftId"),"online","",false,false,"",avatarInfo.Str("skin")));
+   var avatarBorder=new Border{Child=face,BorderBrush=color,BorderThickness=new Thickness(0,0,2,0),HorizontalAlignment=HorizontalAlignment.Left,VerticalAlignment=VerticalAlignment.Top};layout.Children.Add(avatarBorder);
+  }
+  else
+  {
+   var logoHost=new Grid{Width=34,Height=34,VerticalAlignment=VerticalAlignment.Center,HorizontalAlignment=HorizontalAlignment.Left,Background=Brushes.Transparent};
+   if(SpectraLogo() is { } logoImg)
+   {
+    var img=new Image{Source=logoImg,Width=30,Height=30,Stretch=Stretch.Uniform,HorizontalAlignment=HorizontalAlignment.Center,VerticalAlignment=VerticalAlignment.Center};
+    RenderOptions.SetBitmapScalingMode(img,BitmapScalingMode.HighQuality);
+    logoHost.Children.Add(img);
+   }
+   else
+   {
+    logoHost.Children.Add(new TextBlock{Text="S",FontFamily=new FontFamily("Segoe UI"),FontSize=19,Foreground=color,HorizontalAlignment=HorizontalAlignment.Center,VerticalAlignment=VerticalAlignment.Center});
+   }
+   layout.Children.Add(logoHost);
+  }
   var copy=new StackPanel{Margin=new Thickness(8,0,8,0),VerticalAlignment=VerticalAlignment.Center};Grid.SetColumn(copy,1);layout.Children.Add(copy);
   copy.Children.Add(new TextBlock{Text=title,Foreground=color,FontFamily=font,FontSize=12,FontWeight=FontWeights.SemiBold,TextTrimming=TextTrimming.CharacterEllipsis,MaxHeight=19});
   copy.Children.Add(new TextBlock{Text=body,Foreground=Surface("text"),FontFamily=font,FontSize=11,LineHeight=16,TextWrapping=TextWrapping.Wrap,TextTrimming=TextTrimming.CharacterEllipsis,MaxHeight=32,Margin=new Thickness(0,5,0,0)});

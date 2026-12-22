@@ -3,7 +3,7 @@
 const SpectraInterfaceViews=(()=>{
  const main=document.querySelector('#main'),shell=document.querySelector('#shell');
  const selection=new Map(),history=[];let pending=false,lastMode='',serial=0,historyIndex=-1,travelling=false;
- const supported=new Set(['steam','minecraft','gradient','modern','windows','liquid','aero']);
+ const supported=new Set(['gradient','modern','windows','liquid','aero']);
  const text=value=>SpectraAppearance.text(value);
  const button=(label,action,icon,raw=false)=>{const b=document.createElement('button');b.type='button';b.innerHTML=(icon?pixelIcon(icon):'')+'<span'+(raw?' data-no-i18n':'')+'>'+esc(raw?label:text(label))+'</span>';b.onclick=action;return b;};
  function mode(){const theme=document.body.dataset.theme;return supported.has(theme)?document.body.dataset.interfaceView||'normal':'normal';}

@@ -187,4 +187,4 @@ html body #main .edition-switch>button:active:not(:disabled){translate:0 3px!imp
 html body #main>.versions-page>.edition-switch{margin-bottom:14px!important}
 @media(prefers-reduced-motion:reduce){html body #main .edition-switch>button{transition:none!important}}
 
-html body #main .edition-switch>button.active{--edition-edge:color-mix(in srgb,var(--theme-accent) 50%,#000)}
+html body #main .edition-switch>button.active{translate:0 3px!important;box-shadow:inset 0 2px 4px #00000044,0 0 0 transparent!important;pointer-events:none!important;cursor:default!important}

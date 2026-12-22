@@ -1,0 +1,669 @@
+/* Spectra Beautiful Mode (Красивая тема для Версий и Сборок) + Import Format Picker */
+
+/* Modpack Import Format Picker Modal */
+.pack-format-grid{
+  display:grid;
+  grid-template-columns:repeat(2,minmax(0,1fr));
+  gap:10px;
+  margin-top:16px;
+}
+.pack-format-choice{
+  display:flex!important;
+  flex-direction:column!important;
+  align-items:flex-start!important;
+  justify-content:center!important;
+  gap:6px!important;
+  padding:14px 16px!important;
+  text-align:left!important;
+  min-height:78px!important;
+  border:1px solid color-mix(in srgb,var(--theme-text) 16%,transparent)!important;
+  background:color-mix(in srgb,var(--theme-text) 4%,var(--theme-panel))!important;
+  transition:border-color .15s,background .15s,transform .12s!important;
+}
+.pack-format-choice:hover{
+  border-color:color-mix(in srgb,var(--theme-accent) 65%,transparent)!important;
+  background:color-mix(in srgb,var(--theme-accent) 10%,var(--theme-panel))!important;
+  transform:translateY(-1px);
+}
+.pack-format-choice strong{
+  display:inline-flex;
+  align-items:center;
+  gap:8px;
+  font-size:13.5px;
+  color:var(--theme-text);
+}
+.pack-format-choice small{
+  font-size:11.5px;
+  line-height:1.35;
+}
+@media(max-width:560px){.pack-format-grid{grid-template-columns:1fr}}
+
+/* Compact page heading in Showcase mode (works across all themes!) */
+body[data-layout-view="showcase"]:not([data-theme="prism"]) .versions-page > .heading,
+body[data-layout-view="showcase"]:not([data-theme="prism"]) .instances-page > .heading{
+  margin-bottom:14px!important;
+  padding-bottom:8px!important;
+  min-height:0!important;
+  align-items:center!important;
+}
+body[data-layout-view="showcase"]:not([data-theme="prism"]) .versions-page > .heading .eyebrow,
+body[data-layout-view="showcase"]:not([data-theme="prism"]) .instances-page > .heading .eyebrow{
+  font-size:9.5px!important;
+  letter-spacing:.14em!important;
+  margin-bottom:2px!important;
+  opacity:.7!important;
+}
+body[data-layout-view="showcase"]:not([data-theme="prism"]) .versions-page > .heading h1,
+body[data-layout-view="showcase"]:not([data-theme="prism"]) .instances-page > .heading h1{
+  font-size:20px!important;
+  line-height:1.15!important;
+  display:inline-flex!important;
+  align-items:center!important;
+  gap:10px!important;
+  margin:0!important;
+}
+body[data-layout-view="showcase"]:not([data-theme="prism"]) .versions-page > .heading .heading-playtime,
+body[data-layout-view="showcase"]:not([data-theme="prism"]) .instances-page > .heading .heading-playtime{
+  font-size:11px!important;
+  padding:2px 8px!important;
+  border-radius:4px!important;
+  background:color-mix(in srgb,var(--theme-text) 8%,transparent)!important;
+  border:1px solid color-mix(in srgb,var(--theme-text) 14%,transparent)!important;
+  opacity:.85!important;
+  vertical-align:middle!important;
+}
+
+/* Hide duplicate edition switcher in topbar when Showcase hero is shown */
+body[data-layout-view="showcase"]:not([data-theme="prism"]) .versions-topbar > .edition-switch{
+  display:none!important;
+}
+
+/* Hero Banner Container — stays below #quickLaunch unless picker popover is open */
+html body #quickLaunch{z-index:35!important}
+.beautiful-hero{
+  position:relative;
+  z-index:5;
+  min-height:310px;
+  border-radius:10px;
+  overflow:visible;
+  margin-bottom:20px;
+  border:1px solid color-mix(in srgb,var(--theme-text) 18%,transparent);
+  background:linear-gradient(135deg,color-mix(in srgb,var(--theme-accent) 18%,var(--theme-panel)),var(--theme-bg));
+  box-shadow:0 16px 40px rgba(0,0,0,.42),inset 0 1px 0 rgba(255,255,255,.08);
+  display:flex;
+  flex-direction:column;
+  justify-content:space-between;
+  padding:18px 24px 22px;
+  isolation:isolate;
+}
+.beautiful-hero-backdrop{
+  position:absolute;
+  inset:0;
+  border-radius:9px;
+  overflow:hidden;
+  z-index:-2;
+}
+.beautiful-hero-backdrop img{
+  width:100%;
+  height:100%;
+  object-fit:cover;
+  object-position:center;
+  transform:scale(1.03);
+  filter:saturate(1.08) contrast(1.04);
+}
+.beautiful-hero-scrim{
+  position:absolute;
+  inset:0;
+  border-radius:9px;
+  z-index:-1;
+  background:
+    linear-gradient(180deg,rgba(7,12,20,.48) 0%,rgba(7,12,20,.28) 34%,rgba(7,12,20,.82) 72%,rgba(7,12,20,.96) 100%),
+    linear-gradient(90deg,rgba(7,12,20,.88) 0%,rgba(7,12,20,.46) 52%,rgba(7,12,20,.14) 100%);
+}
+body[data-color-mode="light"] .beautiful-hero-scrim{
+  background:
+    linear-gradient(180deg,rgba(15,24,38,.45) 0%,rgba(15,24,38,.25) 35%,rgba(15,24,38,.82) 76%,rgba(15,24,38,.94) 100%),
+    linear-gradient(90deg,rgba(15,24,38,.86) 0%,rgba(15,24,38,.42) 55%,rgba(15,24,38,.12) 100%);
+}
+.beautiful-hero,
+.beautiful-hero h2,
+.beautiful-hero .beautiful-hero-meta{
+  color:#f2f6fc;
+}
+
+/* Top bar inside Hero */
+.beautiful-hero-top{
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:12px;
+  flex-wrap:wrap;
+  z-index:2;
+}
+.beautiful-hero-top .edition-switch{
+  background:rgba(10,16,26,.68)!important;
+  backdrop-filter:blur(10px);
+  border:1px solid rgba(255,255,255,.16)!important;
+  border-radius:6px!important;
+  padding:3px!important;
+  height:auto!important;
+}
+.beautiful-hero-top-left{
+  display:flex;
+  align-items:center;
+  gap:10px;
+  min-width:0;
+}
+.beautiful-hero-icon{
+  width:42px;
+  height:42px;
+  border-radius:8px;
+  overflow:hidden;
+  flex:none;
+  display:grid;
+  place-items:center;
+  background:rgba(15,23,36,.72);
+  border:1px solid rgba(255,255,255,.18);
+  box-shadow:0 4px 14px rgba(0,0,0,.35);
+}
+.beautiful-hero-icon img{
+  width:100%;
+  height:100%;
+  object-fit:cover;
+}
+.beautiful-hero-tools{
+  display:flex;
+  align-items:center;
+  gap:6px;
+  flex-wrap:wrap;
+}
+.beautiful-hero-tools button{
+  background:rgba(10,16,26,.62)!important;
+  color:#eef4fc!important;
+  border:1px solid rgba(255,255,255,.16)!important;
+  backdrop-filter:blur(8px);
+  min-height:32px!important;
+  padding:5px 10px!important;
+  font-size:12px!important;
+}
+.beautiful-hero-tools button:hover{
+  background:rgba(20,30,46,.82)!important;
+  border-color:rgba(255,255,255,.32)!important;
+}
+
+/* Bottom-left stack inside Hero */
+.beautiful-hero-body{
+  display:flex;
+  flex-direction:column;
+  align-items:flex-start;
+  gap:8px;
+  max-width:680px;
+  margin-top:44px;
+  z-index:2;
+}
+.beautiful-hero-title-row{
+  display:flex;
+  align-items:center;
+  gap:10px;
+  flex-wrap:wrap;
+}
+.beautiful-hero-title-row h2{
+  margin:0!important;
+  font-size:30px!important;
+  line-height:1.1!important;
+  letter-spacing:.01em;
+  text-shadow:0 2px 12px rgba(0,0,0,.55);
+}
+.beautiful-hero-title-row .pill{
+  font-size:11px!important;
+  padding:3px 9px!important;
+  vertical-align:middle;
+}
+.beautiful-hero-meta{
+  display:flex;
+  align-items:center;
+  gap:10px;
+  flex-wrap:wrap;
+  font-size:13px;
+  color:rgba(232,240,252,.82);
+  text-shadow:0 1px 6px rgba(0,0,0,.5);
+}
+.beautiful-hero-meta .dot-sep{
+  opacity:.55;
+}
+
+/* Auto-Vanilla selector in Versions Hero */
+.beautiful-hero-selector{
+  position:relative;
+  display:inline-flex;
+  align-items:center;
+  gap:8px;
+  margin-top:2px;
+}
+.beautiful-hero-selector .auto-vanilla-box{
+  display:inline-flex;
+  align-items:center;
+  gap:8px;
+  padding:5px 10px;
+  border-radius:6px;
+  background:rgba(10,16,26,.72);
+  border:1px solid rgba(255,255,255,.18);
+  backdrop-filter:blur(8px);
+}
+.beautiful-hero-selector .auto-vanilla-box select{
+  background:transparent!important;
+  color:#f2f6fc!important;
+  border:0!important;
+  padding:2px 4px!important;
+  min-height:24px!important;
+  font-size:12.5px!important;
+  cursor:pointer;
+}
+.beautiful-hero-selector .auto-vanilla-box select option{
+  background:var(--theme-panel,#172333);
+  color:var(--theme-text,#edf3fc);
+}
+
+/* Quick Instance Picker Button + Popover (in Instances Hero) */
+.beautiful-picker-btn{
+  display:inline-flex!important;
+  align-items:center!important;
+  gap:8px!important;
+  padding:6px 12px!important;
+  min-height:34px!important;
+  border-radius:6px!important;
+  background:rgba(10,16,26,.74)!important;
+  color:#f2f6fc!important;
+  border:1px solid rgba(255,255,255,.2)!important;
+  backdrop-filter:blur(8px);
+  font-size:12.5px!important;
+  cursor:pointer;
+}
+.beautiful-picker-btn:hover{
+  border-color:var(--theme-accent)!important;
+  background:rgba(16,26,42,.88)!important;
+}
+.beautiful-picker-btn .mini-inst-icon{
+  width:18px;
+  height:18px;
+  border-radius:3px;
+  overflow:hidden;
+  display:inline-grid;
+  place-items:center;
+}
+.beautiful-picker-btn .mini-inst-icon img{
+  width:100%;
+  height:100%;
+  object-fit:cover;
+}
+
+.beautiful-picker-popover{
+  position:absolute;
+  top:calc(100% + 8px);
+  left:0;
+  width:320px;
+  max-width:calc(100vw - 60px);
+  max-height:340px;
+  display:flex;
+  flex-direction:column;
+  gap:8px;
+  padding:10px;
+  border-radius:8px;
+  background:color-mix(in srgb,var(--theme-panel) 96%,#070c14);
+  border:1px solid color-mix(in srgb,var(--theme-accent) 42%,transparent);
+  box-shadow:0 18px 42px rgba(0,0,0,.62);
+  z-index:120;
+}
+.beautiful-picker-popover[hidden]{display:none!important}
+.beautiful-picker-search{
+  width:100%;
+  min-height:32px!important;
+  padding:6px 10px!important;
+  font-size:12.5px!important;
+  border-radius:5px!important;
+}
+.beautiful-picker-list{
+  display:flex;
+  flex-direction:column;
+  gap:4px;
+  overflow-y:auto;
+  max-height:220px;
+  padding-right:2px;
+}
+.beautiful-picker-item{
+  display:flex!important;
+  align-items:center!important;
+  gap:10px!important;
+  width:100%!important;
+  padding:7px 9px!important;
+  border-radius:6px!important;
+  text-align:left!important;
+  background:transparent!important;
+  border:1px solid transparent!important;
+  color:var(--theme-text)!important;
+  min-height:42px!important;
+}
+.beautiful-picker-item:hover{
+  background:color-mix(in srgb,var(--theme-text) 8%,transparent)!important;
+  border-color:color-mix(in srgb,var(--theme-text) 14%,transparent)!important;
+}
+.beautiful-picker-item.active{
+  background:color-mix(in srgb,var(--theme-accent) 16%,transparent)!important;
+  border-color:color-mix(in srgb,var(--theme-accent) 55%,transparent)!important;
+}
+.beautiful-picker-item .picker-icon{
+  width:28px;
+  height:28px;
+  border-radius:5px;
+  overflow:hidden;
+  flex:none;
+  display:grid;
+  place-items:center;
+  background:color-mix(in srgb,var(--theme-text) 10%,var(--theme-bg));
+}
+.beautiful-picker-item .picker-icon img{width:100%;height:100%;object-fit:cover}
+.beautiful-picker-item .picker-copy{
+  flex:1;
+  min-width:0;
+  display:flex;
+  flex-direction:column;
+  gap:1px;
+}
+.beautiful-picker-item .picker-copy strong{
+  font-size:12.5px;
+  white-space:nowrap;
+  overflow:hidden;
+  text-overflow:ellipsis;
+}
+.beautiful-picker-item .picker-copy small{
+  font-size:11px;
+  opacity:.72;
+}
+.beautiful-picker-footer{
+  display:flex;
+  gap:6px;
+  padding-top:6px;
+  border-top:1px solid color-mix(in srgb,var(--theme-text) 12%,transparent);
+}
+.beautiful-picker-footer button{
+  flex:1;
+  min-height:30px!important;
+  font-size:12px!important;
+}
+.beautiful-picker-group{
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:6px;
+  padding:5px 8px 3px;
+  margin-top:4px;
+  font-size:10px;
+  font-weight:700;
+  letter-spacing:.07em;
+  text-transform:uppercase;
+  color:color-mix(in srgb,var(--theme-text) 68%,transparent);
+  border-bottom:1px solid color-mix(in srgb,var(--theme-text) 10%,transparent);
+}
+.beautiful-picker-group:first-child{margin-top:0}
+.beautiful-picker-group span{
+  display:inline-flex;
+  align-items:center;
+  gap:5px;
+}
+
+/* Bottom-left Play + Delete row inside Hero */
+.beautiful-hero-actions{
+  display:flex;
+  align-items:center;
+  gap:10px;
+  margin-top:8px;
+  flex-wrap:wrap;
+}
+.beautiful-hero-actions .beautiful-play-btn{
+  min-width:154px!important;
+  min-height:42px!important;
+  padding:10px 22px!important;
+  font-size:14px!important;
+  font-weight:700!important;
+  letter-spacing:.03em;
+  display:inline-flex!important;
+  align-items:center!important;
+  justify-content:center!important;
+  gap:8px!important;
+}
+.beautiful-hero-actions .beautiful-delete-btn{
+  min-height:42px!important;
+  padding:9px 14px!important;
+  background:rgba(16,22,34,.72)!important;
+  color:#ff9aa6!important;
+  border:1px solid rgba(255,120,136,.32)!important;
+  backdrop-filter:blur(8px);
+  display:inline-flex!important;
+  align-items:center!important;
+  gap:6px!important;
+}
+.beautiful-hero-actions .beautiful-delete-btn:hover{
+  background:rgba(180,45,62,.32)!important;
+  border-color:rgba(255,130,145,.6)!important;
+  color:#ffd6db!important;
+}
+.beautiful-hero-actions .beautiful-multi-btn{
+  min-height:42px!important;
+  width:42px!important;
+  background:rgba(16,22,34,.72)!important;
+  color:#edf3fc!important;
+  border:1px solid rgba(255,255,255,.18)!important;
+}
+
+/* Embedded Instance Editor below Instances Hero */
+.beautiful-hero:has(.beautiful-picker-popover:not([hidden])){
+  z-index:45!important;
+}
+.beautiful-embedded-editor{
+  position:relative;
+  z-index:1;
+  margin-top:6px;
+}
+.beautiful-embedded-editor .editor-layout{
+  margin-top:0!important;
+}
+
+/* Fix Java/Bedrock edition switcher frame height & alignment */
+html body .edition-switch,
+html body #main .edition-switch{
+  height:auto!important;
+  min-height:42px!important;
+  padding:4px!important;
+  gap:5px!important;
+  align-items:center!important;
+  border:1px solid color-mix(in srgb,var(--theme-text) 16%,transparent)!important;
+}
+html body .edition-switch>button,
+html body #main .edition-switch>button{
+  height:34px!important;
+  min-height:34px!important;
+  padding:0 13px!important;
+  border:1px solid color-mix(in srgb,var(--theme-text) 14%,transparent)!important;
+}
+html body .edition-switch>button.active,
+html body #main .edition-switch>button.active{
+  translate:0 1px!important;
+  border-color:color-mix(in srgb,var(--theme-accent) 60%,transparent)!important;
+}
+html body .edition-switch>button:not(.active),
+html body #main .edition-switch>button:not(.active){
+  box-shadow:0 2px 0 color-mix(in srgb,var(--theme-accent) 32%,#000)!important;
+}
+
+/* Consistent crisp border on 3D buttons */
+html body[data-theme=dark]:not([data-button-style="2d"]) button[data-depth="raised"]{
+  border:1px solid color-mix(in srgb,var(--theme-text) 18%,transparent)!important;
+}
+html body[data-theme=dark]:not([data-button-style="2d"]) button[data-depth="raised"].primary{
+  border:1px solid color-mix(in srgb,var(--theme-accent) 55%,#000)!important;
+}
+
+/* Fix Spotlight carousel dots vertical alignment */
+html body #storeDots{
+  display:inline-flex!important;
+  align-items:center!important;
+  gap:6px!important;
+}
+html body #storeDots button{
+  height:8px!important;
+  min-height:8px!important;
+  margin:0!important;
+  padding:0!important;
+  border:0!important;
+  box-shadow:none!important;
+  translate:none!important;
+  transform:none!important;
+  vertical-align:middle!important;
+}
+
+/* Definitive 2D flat button mode (loaded last, overrides all 3D shadows & shifts) */
+html body[data-button-style="2d"] button,
+html body[data-button-style="2d"][data-theme] button,
+html body[data-button-style="2d"] #main button,
+html body[data-button-style="2d"] .edition-switch>button,
+html body[data-button-style="2d"] .editor-tabs button{
+  box-shadow:none!important;
+  translate:none!important;
+  transform:none!important;
+}
+html body[data-button-style="2d"] button:active,
+html body[data-button-style="2d"][data-theme] button:active{
+  box-shadow:none!important;
+  translate:none!important;
+  transform:none!important;
+  filter:brightness(.92);
+}
+html body[data-button-style="2d"] input[type=range]::-webkit-slider-thumb,
+html body[data-button-style="2d"] #interfaceScale::-webkit-slider-thumb,
+html body[data-button-style="2d"] input[type=checkbox][role=switch],
+html body[data-button-style="2d"] input[type=checkbox][role=switch]::before{
+  box-shadow:none!important;
+}
+
+/* Smooth slider & switch transitions everywhere */
+html body input[type=range]::-webkit-slider-thumb,
+html body #interfaceScale::-webkit-slider-thumb{
+  transition:transform .14s ease,box-shadow .14s ease,filter .14s ease!important;
+}
+html body input[type=checkbox][role=switch]::before,
+html body .theme-mode-toggle input[type=checkbox]::before{
+  transition:transform .22s cubic-bezier(.22,1.25,.36,1),background .18s ease,box-shadow .14s ease!important;
+}
+
+/* Chat date divider — full width centered */
+.chat-date-divider{
+  width:100%;
+  align-self:stretch;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  gap:10px;
+  margin:10px 0 6px;
+  font-size:11px;
+  font-weight:600;
+  color:color-mix(in srgb,var(--theme-text) 62%,transparent);
+}
+.chat-date-divider::before,
+.chat-date-divider::after{
+  content:'';
+  flex:1;
+  height:1px;
+  background:color-mix(in srgb,var(--theme-text) 14%,transparent);
+}
+.chat-date-divider span{
+  padding:2px 10px;
+  border-radius:99px;
+  background:color-mix(in srgb,var(--theme-panel) 90%,var(--theme-bg));
+  border:1px solid color-mix(in srgb,var(--theme-text) 12%,transparent);
+}
+
+/* Discover left sidebar filters */
+.store-sidebar-filters{
+  display:flex;
+  flex-direction:column;
+  gap:12px;
+  margin:10px 0 14px;
+  padding-top:10px;
+  border-top:1px solid color-mix(in srgb,var(--theme-text) 12%,transparent);
+}
+.store-sidebar-filters h4{
+  margin:0 0 6px;
+  font-size:10px;
+  letter-spacing:.09em;
+  opacity:.65;
+  text-transform:uppercase;
+}
+.store-sidebar-check{
+  display:flex!important;
+  align-items:center!important;
+  gap:8px!important;
+  padding:4px 6px!important;
+  font-size:12px!important;
+  cursor:pointer;
+  border-radius:4px;
+}
+.store-sidebar-check:hover{
+  background:color-mix(in srgb,var(--theme-text) 6%,transparent);
+}
+
+/* Spectra Accounts polish: always-2D window controls, no duplicate top-left close button */
+html body #modal.entry-dialog{
+  padding-top:0!important;
+}
+html body #modal.entry-dialog .entry-window-controls{
+  border-bottom:0!important;
+  background:transparent!important;
+  box-shadow:none!important;
+}
+html body .window-controls button,
+html body .entry-window-controls button{
+  box-shadow:none!important;
+  translate:none!important;
+  transform:none!important;
+  border:0!important;
+}
+html body #modal.entry-dialog .modal-close{
+  display:none!important;
+}
+.account-manager{
+  width:min(620px,92vw);
+  margin:auto;
+  padding:28px 24px 24px;
+  text-align:center;
+}
+.account-manager h2{
+  font-size:28px!important;
+  margin:6px 0 22px!important;
+}
+.account-choices{
+  display:grid!important;
+  grid-template-columns:repeat(auto-fit,minmax(175px,1fr))!important;
+  gap:14px!important;
+}
+.account-choice{
+  display:flex!important;
+  flex-direction:column!important;
+  align-items:center!important;
+  justify-content:center!important;
+  gap:10px!important;
+  padding:22px 16px!important;
+  min-height:152px!important;
+  border:1px solid color-mix(in srgb,var(--theme-text) 16%,transparent)!important;
+  background:color-mix(in srgb,var(--theme-text) 3%,var(--theme-panel))!important;
+  transition:border-color .16s,background .16s,transform .14s!important;
+}
+.account-choice:hover{
+  border-color:color-mix(in srgb,var(--theme-accent) 65%,transparent)!important;
+  background:color-mix(in srgb,var(--theme-accent) 9%,var(--theme-panel))!important;
+  transform:translateY(-2px);
+}
+.account-choice.active{
+  border-color:var(--theme-accent)!important;
+  background:color-mix(in srgb,var(--theme-accent) 14%,var(--theme-panel))!important;
+}
+

@@ -109,14 +109,16 @@ public partial class MainWindow : Window
  }
  void ReplaySourceUpdate(){if(lastSourceUpdate==null||!IsVisible||WindowState==WindowState.Minimized)return;Emit(new{type="sourceUpdateState",update=lastSourceUpdate});AnnouncePendingUpdate();}
  readonly DispatcherTimer friendsTimer=new(){Interval=TimeSpan.FromSeconds(10)};
+readonly DispatcherTimer socialPollTimer=new(){Interval=TimeSpan.FromSeconds(2.5)};
  bool sendingPresence;
  readonly InstanceArchive archives;
+ readonly P2pPackTransfer p2pPackTransfer;
  readonly HashSet<string> activeRequests=[];
  readonly SemaphoreSlim libraryMutation=new(1,1);
  bool backgroundPending=App.BackgroundLaunch;
  public MainWindow()
  {
-  localization=new(()=>{try{var language=JsonNode.Parse(store.Config.AppearanceJson).Str("language");return LauncherLocalization.Languages.Contains(language)?language:"ru";}catch{return "ru";}});InitializeComponent();mediaLibrary=new(store);launcherAudio=new(this,mediaLibrary,Emit);Closed+=(_,_)=>launcherAudio.Dispose();if(backgroundPending){Opacity=0;ShowInTaskbar=false;ShowActivated=false;}try{WindowsStartup.Set(store.Config.StartWithWindows);}catch{}logTimer.Tick+=(_,_)=>FlushLogs();logTimer.Start();Closed+=(_,_)=>logTimer.Stop();SourceInitialized+=(_,_)=>{ApplyWindowsCorners();HwndSource.FromHwnd(new WindowInteropHelper(this).Handle)?.AddHook(WindowHook);};StateChanged+=(_,_)=>{ApplyWindowsCorners();if(Browser.CoreWebView2!=null)Emit(new{type="windowState",maximized=WindowState==WindowState.Maximized});};auth=new(store,Emit);game=new(store,auth,Emit);catalog=new(store,game,Emit);servers=new(store,game,Emit);crashAssistant=new(store,game);bedrock=new(store);friends=new(store,auth,game);friendPacks=new(store,game,friends,Emit);friends.PackPublisher=friendPacks.Publish;friendsTimer.Tick+=(_,_)=>RefreshPresence();friendsTimer.Start();Closed+=(_,_)=>friendsTimer.Stop();archives=new(store,game,Emit);gameStatusTimer.Tick+=(_,_)=>Emit(new{type="gameStatus",idle=UserActivity.IsAway,running=game.Running.Keys.ToArray(),runningVersions=game.Activities.Where(x=>game.Running.ContainsKey(x.Key)).ToDictionary(x=>x.Key,x=>x.Value.Version),bedrockRunning=ObserveBedrockTime(),playtime=game.Playtime.Snapshot()});gameStatusTimer.Start();Closed+=(_,_)=>{gameStatusTimer.Stop();game.Playtime.Dispose();};socialVault=new(store);partyTunnel=new(game,Emit);partyPacks=new(store,game);socialDesktop=new(this,action=>{if(action.Str("type")=="startupUpdateError"){Emit(new{type="startupUpdateFailed"});return;}ExpandLibrary();Emit(action.Str("type")=="sourceUpdate"?new{type="sourceUpdateAvailable",update=action["update"]}: (object)new{type="socialNavigate",action});},localization.Text,TrayCommand,()=>store.Config.AppearanceJson,DesktopSnapshot);Closed+=(_,_)=>{partyTunnel.Dispose();partyPacks.Dispose();socialDesktop.Dispose();};updateWatch=new(async ct=>{await CheckSourceUpdates(true,ct);},TimeSpan.FromMinutes(2));Closed+=(_,_)=>updateWatch.Dispose();Activated+=(_,_)=>ReplaySourceUpdate();Loaded+=async(_,_)=>{await Initialize();updateWatch.Start();if(backgroundPending){Hide();Opacity=1;ShowInTaskbar=true;ShowActivated=true;}};
+  localization=new(()=>{try{var language=JsonNode.Parse(store.Config.AppearanceJson).Str("language");return LauncherLocalization.Languages.Contains(language)?language:"ru";}catch{return "ru";}});InitializeComponent();mediaLibrary=new(store);launcherAudio=new(this,mediaLibrary,Emit);Closed+=(_,_)=>launcherAudio.Dispose();if(backgroundPending){Opacity=0;ShowInTaskbar=false;ShowActivated=false;}try{WindowsStartup.Set(store.Config.StartWithWindows);}catch{}logTimer.Tick+=(_,_)=>FlushLogs();logTimer.Start();Closed+=(_,_)=>logTimer.Stop();SourceInitialized+=(_,_)=>{ApplyWindowsCorners();HwndSource.FromHwnd(new WindowInteropHelper(this).Handle)?.AddHook(WindowHook);};StateChanged+=(_,_)=>{ApplyWindowsCorners();if(Browser.CoreWebView2!=null)Emit(new{type="windowState",maximized=WindowState==WindowState.Maximized});};auth=new(store,Emit);game=new(store,auth,Emit);catalog=new(store,game,Emit);servers=new(store,game,Emit);crashAssistant=new(store,game);bedrock=new(store);friends=new(store,auth,game);friendPacks=new(store,game,friends,Emit);friendsTimer.Tick+=(_,_)=>RefreshPresence();friendsTimer.Start();Closed+=(_,_)=>friendsTimer.Stop();socialPollTimer.Tick+=(_,_)=>{if(friends.Account.Str("id")!="")Emit(new{type="socialPoll"});};socialPollTimer.Start();Closed+=(_,_)=>socialPollTimer.Stop();archives=new(store,game,Emit);p2pPackTransfer=new(store,game,archives);gameStatusTimer.Tick+=(_,_)=>Emit(new{type="gameStatus",idle=UserActivity.IsAway,running=game.Running.Keys.ToArray(),runningVersions=game.Activities.Where(x=>game.Running.ContainsKey(x.Key)).ToDictionary(x=>x.Key,x=>x.Value.Version),bedrockRunning=ObserveBedrockTime(),playtime=game.Playtime.Snapshot()});gameStatusTimer.Start();Closed+=(_,_)=>{gameStatusTimer.Stop();game.Playtime.Dispose();};socialVault=new(store);partyTunnel=new(game,Emit);partyPacks=new(store,game);SocialDesktop.CustomSoundResolver=key=>store.Config.SystemSounds.TryGetValue(key,out var fn)&&!string.IsNullOrWhiteSpace(fn)?Path.Combine(mediaLibrary.Root,"system-sounds",fn):null;socialDesktop=new(this,action=>{if(action.Str("type")=="startupUpdateError"){Emit(new{type="startupUpdateFailed"});return;}ExpandLibrary();Emit(action.Str("type")=="sourceUpdate"?new{type="sourceUpdateAvailable",update=action["update"]}: (object)new{type="socialNavigate",action});},localization.Text,TrayCommand,()=>store.Config.AppearanceJson,DesktopSnapshot);Closed+=(_,_)=>{partyTunnel.Dispose();partyPacks.Dispose();socialDesktop.Dispose();};updateWatch=new(async ct=>{await CheckSourceUpdates(true,ct);},TimeSpan.FromMinutes(2));Closed+=(_,_)=>updateWatch.Dispose();Activated+=(_,_)=>ReplaySourceUpdate();Loaded+=async(_,_)=>{await Initialize();updateWatch.Start();if(backgroundPending){Hide();Opacity=1;ShowInTaskbar=true;ShowActivated=true;}};
  }
  string socialActiveScope="";
  string SocialScope(){var account=friends.Account;if(account==null)throw new IOException("Подключите Spectra Network");var scope=Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(store.Config.FriendsEndpoint+"\n"+account.Str("id")))).ToLowerInvariant();if(socialActiveScope!=scope){partyTunnel.DropAll();partyPacks.Reset();socialDesktop.Clear();socialActiveScope=scope;}return scope;}
@@ -134,7 +136,7 @@ public partial class MainWindow : Window
  {
   try
   {
-   var env=await CoreWebView2Environment.CreateAsync(null,Path.Combine(store.Root,"webview"));await Browser.EnsureCoreWebView2Async(env);
+   var env=await CoreWebView2Environment.CreateAsync(null,Path.Combine(store.Root,"webview"));webEnv=env;await Browser.EnsureCoreWebView2Async(env);
    var core=Browser.CoreWebView2;
    Activated+=(_,_)=>UpdateBrowserMemoryTarget();Deactivated+=(_,_)=>UpdateBrowserMemoryTarget();IsVisibleChanged+=(_,_)=>UpdateBrowserMemoryTarget();StateChanged+=(_,_)=>UpdateBrowserMemoryTarget();UpdateBrowserMemoryTarget();Closed+=(_,_)=>Browser.Dispose();
    core.Settings.AreBrowserAcceleratorKeysEnabled=false;core.Settings.AreDefaultContextMenusEnabled=false;core.Settings.AreDevToolsEnabled=false;core.Settings.IsStatusBarEnabled=false;
@@ -147,7 +149,7 @@ public partial class MainWindow : Window
    core.SetVirtualHostNameToFolderMapping("fonts.spectra.local",fontFolder,CoreWebView2HostResourceAccessKind.Allow);
    core.NavigationStarting+=(_,e)=>{if(!e.Uri.StartsWith("https://app.spectra.local/",StringComparison.OrdinalIgnoreCase))e.Cancel=true;};
    core.NewWindowRequested+=(_,e)=>e.Handled=true;
-   core.PermissionRequested+=(_,e)=>e.State=CoreWebView2PermissionState.Deny;
+   core.PermissionRequested+=(_,e)=>{if(BuildIdentity.Channel=="testing"&&e.PermissionKind==CoreWebView2PermissionKind.Microphone&&e.IsUserInitiated&&Uri.TryCreate(e.Uri,UriKind.Absolute,out var origin)&&origin.Scheme=="https"&&origin.Host=="app.spectra.local")e.State=CoreWebView2PermissionState.Allow;else e.State=CoreWebView2PermissionState.Deny;};
    core.WebMessageReceived+=Receive;
    // Clear only cached assets, preserving cookies and appearance storage.
    // Refresh bundled UI assets once per release; keep cookies and ordinary launch caching.
@@ -162,6 +164,7 @@ public partial class MainWindow : Window
  void Emit(object data)
  {
   var kind=data.GetType().GetProperty("type")?.GetValue(data)?.ToString();
+  RecordNativePrismEvent(kind,data);
   if(kind=="log"){var line=data.GetType().GetProperty("line")?.GetValue(data)?.ToString()??"";data=new{type="log",instanceId=data.GetType().GetProperty("instanceId")?.GetValue(data)?.ToString()??"",line=line.Length>8192?line[..8192]:line};}
   var json=JsonSerializer.Serialize(data,Store.Json);
   if(kind=="log"){logQueue.Enqueue(json);while(logQueue.Count>128)logQueue.TryDequeue(out _);return;}
@@ -170,6 +173,7 @@ public partial class MainWindow : Window
   {
    if(Browser.CoreWebView2==null)return;
    Browser.CoreWebView2.PostWebMessageAsJson(json);
+   BroadcastToChildren(json);
    var n=kind is "started" or "exited" or "activity"?JsonNode.Parse(json):null;if(n.Str("type")=="started"&&n?["hide"]?.GetValue<bool>()==true)WindowState=WindowState.Minimized;
    if(n.Str("type")=="activity"){if(n?["clearLan"]?.GetValue<bool>()==true)friends.ShareLan("");RefreshPresence();}
    if(n.Str("type")=="started")RefreshPresence();
@@ -183,21 +187,21 @@ public partial class MainWindow : Window
   try
   {
    var message=JsonNode.Parse(e.WebMessageAsJson)!;requestId=message.Str("id");if(!activeRequests.Add(requestId))return;
-   var action=message.Str("action");var d=message["data"]??new JsonObject();transfer=action is "contentDownload" or "contentImport" or "installVersion" or "packContents" or "bedrockLaunch" or "bedrockDownload" or "launchMany" or "launch" or "launchTarget" or "install" or "installManual" or "installPack" or "importPack" or "importInstance" or "exportInstance" or "installFriendPack" or "joinFriend";Net.ProgressSink.Value=Emit;object? result;
-   if(action is "contentDownload" or "contentImport" or "bedrockContentDelete" or "installVersion" or "deleteVersion" or "launchMany" or "launch" or "launchTarget" or "joinFriend" or "install" or "installManual" or "installPack" or "installFriendPack" or "importPack" or "importInstance" or "dropPack" or "exportInstance" or "saveInstance" or "deleteInstance" or "enableFiles" or "deleteFiles" or "toggle" or "serverAction" or "worldAction"){await libraryMutation.WaitAsync();mutating=true;}
+   var action=message.Str("action");var d=message["data"]??new JsonObject();transfer=action is "applyContentUpdates" or "migrateInstanceContent" or "contentDownload" or "contentImport" or "installVersion" or "packContents" or "bedrockLaunch" or "bedrockDownload" or "launchMany" or "launch" or "launchTarget" or "install" or "installManual" or "installPack" or "importPack" or "importInstance" or "exportInstance" or "installFriendPack" or "joinFriend";Net.ProgressSink.Value=Emit;object? result;
+   if(action is "copyInstance" or "replaceMinecraftJar" or "addContentFiles" or "applyContentUpdates" or "saveInstanceGroups" or "setInstanceGroup" or "migrateInstanceContent" or "setVersionAutoVanilla" or "toggleAutoVanilla" or "contentDownload" or "contentImport" or "bedrockContentDelete" or "installVersion" or "deleteVersion" or "launchMany" or "launch" or "launchTarget" or "joinFriend" or "install" or "installManual" or "installPack" or "installFriendPack" or "importPack" or "importInstance" or "dropPack" or "exportInstance" or "saveInstance" or "deleteInstance" or "enableFiles" or "deleteFiles" or "toggle" or "serverAction" or "worldAction"){await libraryMutation.WaitAsync();mutating=true;}
    if(action=="dropPack")
    {
     transfer=true;var files=e.AdditionalObjects.OfType<CoreWebView2File>().ToArray();if(files.Length!=1||!files[0].Path.EndsWith(".zip",StringComparison.OrdinalIgnoreCase))throw new IOException("Перенесите один ZIP-архив сборки");
     await Task.Run(()=>archives.Import(files[0].Path));result=State();Emit(new{type="transferComplete"});
    }
    else result=await Handle(action,d);
-   if(action is "contentDownload" or "contentImport" or "installVersion" or "packContents" or "bedrockLaunch" or "bedrockDownload" or "launchMany" or "launch" or "launchTarget" or "install" or "installManual" or "installPack" or "importPack" or "importInstance" or "exportInstance" or "installFriendPack" or "joinFriend")Emit(new{type="transferComplete"});
+   if(action is "applyContentUpdates" or "migrateInstanceContent" or "contentDownload" or "contentImport" or "installVersion" or "packContents" or "bedrockLaunch" or "bedrockDownload" or "launchMany" or "launch" or "launchTarget" or "install" or "installManual" or "installPack" or "importPack" or "importInstance" or "exportInstance" or "installFriendPack" or "joinFriend")Emit(new{type="transferComplete"});
    Emit(new{type="reply",id=requestId,ok=true,result});
   }
   catch(Exception ex){if(transfer)Emit(new{type="transferComplete"});Emit(new{type="reply",id=requestId,ok=false,error=localization.Text(ex.Message),status=ex is FriendsRequestException requestError?requestError.Status:0});}
   finally{Net.ProgressSink.Value=null;if(mutating)libraryMutation.Release();activeRequests.Remove(requestId);}
  }
- object State()=>new{idle=UserActivity.IsAway,launcherVersion=BuildIdentity.Version,testing=Testing.Snapshot(),preferences=store.Config.Preferences,media=mediaLibrary.Snapshot(),startWithWindows=store.Config.StartWithWindows,backgroundLaunch=backgroundPending,updateRecovery=App.UpdateRecovery,playtime=game.Playtime.Snapshot(),accounts=store.Config.Accounts.Select(a=>new{a.Id,a.Name,a.Offline,a.OwnerId,a.ElyName,skin=a.Profile?["skins"]?.AsArray().FirstOrDefault().Str("url")??""}),activeAccountId=store.Config.ActiveAccountId,friendsOwnerId=store.Config.FriendsOwnerId,offline=auth.IsOffline,interfaceScale=store.Config.InterfaceScale,multiClients=store.Config.MultiClients,multiClientCount=store.Config.MultiClientCount,geminiConfigured=crashAssistant.Configured,lastExits=game.LastExits,bedrockRunning=BedrockService.IsRunning(),launcherFullscreen=fullscreen,bedrockSkinFolder=store.Config.BedrockSkinFolder,networkAccount=friends.Account,friendsEndpoint=store.Config.FriendsEndpoint,shareGameActivity=store.Config.ShareGameActivity,hideOnlineStatus=store.Config.HideOnlineStatus,friendsSharingError=friends.LastSharingError,installedCommitName=File.Exists(Path.Combine(AppContext.BaseDirectory,"build-commit-name.txt"))?File.ReadAllText(Path.Combine(AppContext.BaseDirectory,"build-commit-name.txt")).Trim():"",installedCommit=SourceUpdater.InstalledCommit(),updateReport=File.Exists(Path.Combine(store.Root,"updates","last-apply.json"))?JsonNode.Parse(File.ReadAllText(Path.Combine(store.Root,"updates","last-apply.json"))):null,appearance=JsonNode.Parse(store.Config.AppearanceJson),instances=store.Config.Instances,defaults=store.Config.Defaults,profile=auth.Profile,hasAccount=auth.HasSavedAccount,curseForgeConfigured=!string.IsNullOrEmpty(store.Config.CurseForgeKey),craftyConfigured=!string.IsNullOrEmpty(store.Config.CraftyKey),running=game.Running.Keys,runningVersions=game.Activities.Where(x=>game.Running.ContainsKey(x.Key)).ToDictionary(x=>x.Key,x=>x.Value.Version),selection=new{edition=store.Config.SelectedEdition,bedrockId=store.Config.SelectedBedrock,bedrockLabel=store.Config.SelectedBedrockLabel,version=store.Config.SelectedVersion,instanceId=store.Config.SelectedInstance},views=new{versions=store.Config.VersionsView,instances=store.Config.InstancesView},skins=store.Config.Skins.Where(x=>x.Owner==auth.Profile.Str("id")).Select(x=>new{x.Id,x.Name,x.Variant,x.Added,image="https://skins.spectra.local/"+x.Id+".png"})};
+ object State()=>new{idle=UserActivity.IsAway,launcherVersion=BuildIdentity.Version,testing=Testing.Snapshot(),preferences=store.Config.Preferences,media=mediaLibrary.Snapshot(),startWithWindows=store.Config.StartWithWindows,backgroundLaunch=backgroundPending,updateRecovery=App.UpdateRecovery,playtime=game.Playtime.Snapshot(),accounts=store.Config.Accounts.Select(a=>new{a.Id,a.Name,a.Offline,a.OwnerId,a.ElyName,skin=a.Profile?["skins"]?.AsArray().FirstOrDefault().Str("url")??""}),activeAccountId=store.Config.ActiveAccountId,friendsOwnerId=store.Config.FriendsOwnerId,offline=auth.IsOffline,interfaceScale=store.Config.InterfaceScale,multiClients=store.Config.MultiClients,multiClientCount=store.Config.MultiClientCount,geminiConfigured=crashAssistant.Configured,lastExits=game.LastExits,bedrockRunning=BedrockService.IsRunning(),launcherFullscreen=fullscreen,bedrockSkinFolder=store.Config.BedrockSkinFolder,networkAccount=friends.Account,friendsEndpoint=store.Config.FriendsEndpoint,shareGameActivity=store.Config.ShareGameActivity,hideOnlineStatus=store.Config.HideOnlineStatus,friendsSharingError=friends.LastSharingError,installedCommitName=File.Exists(Path.Combine(AppContext.BaseDirectory,"build-commit-name.txt"))?File.ReadAllText(Path.Combine(AppContext.BaseDirectory,"build-commit-name.txt")).Trim():"",installedCommit=SourceUpdater.InstalledCommit(),updateReport=File.Exists(Path.Combine(store.Root,"updates","last-apply.json"))?JsonNode.Parse(File.ReadAllText(Path.Combine(store.Root,"updates","last-apply.json"))):null,appearance=JsonNode.Parse(store.Config.AppearanceJson),instances=store.Config.Instances,versionAutoVanilla=store.Config.VersionAutoVanilla,systemSounds=store.Config.SystemSounds,instanceGroups=store.Config.InstanceGroups,instanceGroupStyle=store.Config.InstanceGroupStyle,defaults=store.Config.Defaults,profile=auth.Profile,hasAccount=auth.HasSavedAccount,curseForgeConfigured=!string.IsNullOrEmpty(store.Config.CurseForgeKey),craftyConfigured=!string.IsNullOrEmpty(store.Config.CraftyKey),running=game.Running.Keys,runningVersions=game.Activities.Where(x=>game.Running.ContainsKey(x.Key)).ToDictionary(x=>x.Key,x=>x.Value.Version),selection=new{edition=store.Config.SelectedEdition,bedrockId=store.Config.SelectedBedrock,bedrockLabel=store.Config.SelectedBedrockLabel,version=store.Config.SelectedVersion,instanceId=store.Config.SelectedInstance},views=new{versions=store.Config.VersionsView,instances=store.Config.InstancesView},skins=store.Config.Skins.Where(x=>x.Owner==auth.Profile.Str("id")).Select(x=>new{x.Id,x.Name,x.Variant,x.Added,image="https://skins.spectra.local/"+x.Id+".png"})};
  async Task<object?> Handle(string action,JsonNode d)
  {
   switch(action)
@@ -336,7 +340,8 @@ public partial class MainWindow : Window
    case "appearance":
    {
     var appearance=d.ToJsonString();if(appearance.Length>131072)throw new IOException("Тема слишком большая");
-    store.Config.AppearanceJson=appearance;store.Save();socialDesktop.RefreshLanguage();return State();
+    store.Config.AppearanceJson=appearance;store.Save();socialDesktop.RefreshLanguage();
+    return State();
    }
    case "bootstrap":
    {
@@ -376,7 +381,7 @@ public partial class MainWindow : Window
    }
    case "view":
    {
-    var mode=d.Str("mode");if(mode is not ("cards" or "tiles" or "list"))throw new IOException("Неизвестный вид");
+    var mode=d.Str("mode");if(mode is not ("cards" or "tiles" or "compact-tiles" or "list"))throw new IOException("Неизвестный вид");
     if(d.Str("kind")=="versions")store.Config.VersionsView=mode;else store.Config.InstancesView=mode;store.Save();return State();
    }
    case "addSkin":
@@ -436,7 +441,62 @@ public partial class MainWindow : Window
    {
     var incoming=d.Deserialize<Instance>(Store.Json)??throw new IOException("Нет сборки");if(incoming.Name.Trim().Length is <1 or >80)throw new IOException("Название: от 1 до 80 символов");await game.Metadata(incoming.Version);Store.Validate(incoming.Settings);
     if(!new[]{"vanilla","fabric","forge","quilt","neoforge"}.Contains(incoming.Loader))throw new IOException("Неизвестный загрузчик");
-    var current=store.Config.Instances.Find(x=>x.Id==incoming.Id);if(current==null){incoming.CreatedAt=DateTime.UtcNow;incoming.Id=Guid.NewGuid().ToString("N");store.Config.Instances.Add(incoming);}else{incoming.CreatedAt=current.CreatedAt;if(game.Running.ContainsKey(current.Id))throw new IOException("Закройте игру перед изменением сборки");store.Config.Instances[store.Config.Instances.IndexOf(current)]=incoming;}store.Folder(incoming);store.Save();return State();
+    var current=store.Config.Instances.Find(x=>x.Id==incoming.Id);
+    if(current==null){incoming.CreatedAt=DateTime.UtcNow;incoming.Id=Guid.NewGuid().ToString("N");store.Config.Instances.Add(incoming);}
+    else{
+     incoming.CreatedAt=current.CreatedAt;
+     if(d["autoVanilla"]==null)incoming.AutoVanilla=current.AutoVanilla;
+     if(d["group"]==null)incoming.Group=current.Group;
+     if(incoming.ContentSources.Count==0&&current.ContentSources.Count>0)incoming.ContentSources=current.ContentSources;
+     if(incoming.ModSides.Count==0&&current.ModSides.Count>0)incoming.ModSides=current.ModSides;
+     if(game.Running.ContainsKey(current.Id))throw new IOException("Закройте игру перед изменением сборки");
+     store.Config.Instances[store.Config.Instances.IndexOf(current)]=incoming;
+     if(!incoming.AutoVanilla){foreach(var key in store.Config.VersionAutoVanilla.Where(kv=>kv.Value==incoming.Id).Select(kv=>kv.Key).ToArray())store.Config.VersionAutoVanilla.Remove(key);}
+    }
+    incoming.Group=(incoming.Group??"").Trim();
+    if(incoming.Group!=""&&!store.Config.InstanceGroups.Contains(incoming.Group))store.Config.InstanceGroups.Add(incoming.Group);
+    store.Folder(incoming);store.Save();return State();
+   }
+   case "saveInstanceGroups":
+   {
+    if(d["groups"] is JsonArray arr){
+     var clean=arr.Select(x=>(x?.ToString()??"").Trim()).Where(x=>x.Length is >=1 and <=40).Distinct(StringComparer.OrdinalIgnoreCase).Take(50).ToList();
+     store.Config.InstanceGroups=clean;
+     foreach(var inst in store.Config.Instances)if(!string.IsNullOrEmpty(inst.Group)&&!clean.Contains(inst.Group,StringComparer.OrdinalIgnoreCase))inst.Group="";
+    }
+    var style=d.Str("style");if(style is "prism" or "android")store.Config.InstanceGroupStyle=style;
+    store.Save();return State();
+   }
+   case "setInstanceGroup":
+   {
+    var inst=store.Get(d.Str("instanceId"));
+    var group=d.Str("group").Trim();if(group.Length>40)throw new IOException("Название группы: до 40 символов");
+    inst.Group=group;
+    if(group!=""&&!store.Config.InstanceGroups.Contains(group,StringComparer.OrdinalIgnoreCase))store.Config.InstanceGroups.Add(group);
+    store.Save();return State();
+   }
+   case "migrateInstanceContent":
+   {
+    var inst=store.Get(d.Str("instanceId"));
+    if(game.Running.ContainsKey(inst.Id))throw new IOException("Закройте игру перед обновлением контента сборки");
+    var migration=await new ContentMigration(store,Emit).MigrateFolder(store.Folder(inst),inst.Version,inst.Loader,inst.ContentSources,inst.ModSides,inst.Id,store.Config.Preferences.KeepIncompatibleMods,d.Str("fromVersion"),d.Str("fromLoader"));
+    store.Save();
+    return new{migration,state=State()};
+   }
+   case "toggleAutoVanilla":
+   {
+    var inst=store.Get(d.Str("instanceId"));
+    inst.AutoVanilla=d["enabled"]?.GetValue<bool>()??!inst.AutoVanilla;
+    if(!inst.AutoVanilla){foreach(var key in store.Config.VersionAutoVanilla.Where(kv=>kv.Value==inst.Id).Select(kv=>kv.Key).ToArray())store.Config.VersionAutoVanilla.Remove(key);}
+    store.Save();return State();
+   }
+   case "setVersionAutoVanilla":
+   {
+    var ver=d.Str("version");var packId=d.Str("instanceId");
+    if(string.IsNullOrWhiteSpace(ver))throw new IOException("Укажите версию Minecraft");
+    if(string.IsNullOrEmpty(packId))store.Config.VersionAutoVanilla.Remove(ver);
+    else{var pack=store.Get(packId);if(!pack.AutoVanilla)throw new IOException("Эта сборка не отмечена как автованилла");store.Config.VersionAutoVanilla[ver]=pack.Id;}
+    store.Save();return State();
    }
    case "settings":
    {
@@ -457,7 +517,10 @@ public partial class MainWindow : Window
    }
    case "deleteInstance":
    {
-    new LibraryActions(store,game).DeleteInstance(d.Str("instanceId"));return State();
+    var delId=d.Str("instanceId");
+    new LibraryActions(store,game).DeleteInstance(delId);
+    foreach(var key in store.Config.VersionAutoVanilla.Where(kv=>kv.Value==delId).Select(kv=>kv.Key).ToArray())store.Config.VersionAutoVanilla.Remove(key);
+    store.Save();return State();
    }
    case "deleteFiles":{new LibraryActions(store,game).Delete(d.Str("instanceId"),d.Str("kind"),d["paths"]!.Deserialize<string[]>(Store.Json)!,d["indices"]!.Deserialize<int[]>(Store.Json)!);return null;}
    case "enableFiles":
@@ -468,12 +531,63 @@ public partial class MainWindow : Window
    {
     new LibraryActions(store,game).Server(d.Str("instanceId"),d.Str("operation"),d["index"]?.GetValue<int>()??-1,d.Str("name"),d.Str("address"));return null;
    }
+   case "copyInstance":
+   {
+    await Task.Run(()=>InstanceTools.CopyInstance(store,game,d));
+    return State();
+   }
+   case "createShortcut":
+   {
+    var path=InstanceTools.CreateShortcut(store,d,this);
+    return new{cancelled=string.IsNullOrEmpty(path),path};
+   }
+   case "replaceMinecraftJar":
+   {
+    var changed=InstanceTools.ReplaceMinecraftJar(store,game,d.Str("instanceId"),this,d["reset"]?.GetValue<bool>()==true);
+    return new{changed,state=State()};
+   }
+   case "addContentFiles":
+   {
+    var added=InstanceTools.AddContentFiles(store,d.Str("instanceId"),d.Str("kind"),this);
+    return new{added};
+   }
+   case "checkContentUpdates":
+   {
+    var inst=store.Get(d.Str("instanceId"));
+    return await new ContentMigration(store,Emit).CheckUpdates(store.Folder(inst),inst.Version,inst.Loader,d.Str("kind"),inst.ContentSources);
+   }
+   case "applyContentUpdates":
+   {
+    var inst=store.Get(d.Str("instanceId"));
+    if(game.Running.ContainsKey(inst.Id))throw new IOException("Закройте игру перед обновлением файлов");
+    var items=d["items"]?.Deserialize<ContentMigration.UpdateCandidate[]>(Store.Json)??[];
+    var updated=await new ContentMigration(store,Emit).ApplyUpdates(store.Folder(inst),d.Str("kind"),items,inst.ContentSources,inst.ModSides,inst.Id);
+    store.Save();
+    return new{updated,state=State()};
+   }
+   case "saveTextFile":
+   {
+    var ext=d.Str("ext").TrimStart('.');if(ext is not ("html" or "md" or "txt" or "json" or "csv"))ext="txt";
+    var fileName=string.Concat(d.Str("name").Select(c=>Path.GetInvalidFileNameChars().Contains(c)?'_':c));if(string.IsNullOrWhiteSpace(fileName))fileName="export";
+    var saveDialog=new Microsoft.Win32.SaveFileDialog{Filter=$"{ext.ToUpperInvariant()}|*.{ext}",DefaultExt="."+ext,FileName=fileName+"."+ext};
+    if(saveDialog.ShowDialog(this)!=true)return new{cancelled=true};
+    await File.WriteAllTextAsync(saveDialog.FileName,d.Str("content"),System.Text.Encoding.UTF8);
+    return new{cancelled=false,path=saveDialog.FileName};
+   }
    case "worldAction":
    {
     var library=new LibraryActions(store,game);
-    if(d.Str("operation")=="rename")library.RenameWorld(d.Str("instanceId"),d.Str("path"),d.Str("name"));
-    else if(d.Str("operation")=="delete")library.DeleteWorld(d.Str("instanceId"),d.Str("path"));
-    else if(d.Str("operation")=="import"){using var worldPicker=new System.Windows.Forms.FolderBrowserDialog{Description=localization.Text("Папка мира с level.dat")};if(worldPicker.ShowDialog()==System.Windows.Forms.DialogResult.OK)await Task.Run(()=>library.ImportWorld(d.Str("instanceId"),worldPicker.SelectedPath));}return null;
+    var op=d.Str("operation");
+    if(op=="rename")library.RenameWorld(d.Str("instanceId"),d.Str("path"),d.Str("name"));
+    else if(op=="delete")library.DeleteWorld(d.Str("instanceId"),d.Str("path"));
+    else if(op=="copy")await Task.Run(()=>library.CopyWorld(d.Str("instanceId"),d.Str("path")));
+    else if(op=="resetIcon")library.ResetWorldIcon(d.Str("instanceId"),d.Str("path"));
+    else if(op=="copySeed"){var seed=library.WorldSeed(d.Str("instanceId"),d.Str("path"));if(string.IsNullOrEmpty(seed))throw new IOException("Сид не найден в level.dat");System.Windows.Clipboard.SetText(seed);return new{seed};}
+    else if(op=="datapacks"){var folder=library.WorldSubfolder(d.Str("instanceId"),d.Str("path"),"datapacks");Process.Start(new ProcessStartInfo(folder){UseShellExecute=true});}
+    else if(op=="openFolder"){var folder=library.WorldSubfolder(d.Str("instanceId"),d.Str("path"),"");Process.Start(new ProcessStartInfo(folder){UseShellExecute=true});}
+    else if(op=="exportZip"){var saveDialog=new Microsoft.Win32.SaveFileDialog{Filter="ZIP архив мира|*.zip",DefaultExt=".zip",FileName=Path.GetFileName(d.Str("path"))+".zip"};if(saveDialog.ShowDialog(this)==true)await Task.Run(()=>library.ExportWorldZip(d.Str("instanceId"),d.Str("path"),saveDialog.FileName));}
+    else if(op=="import"){using var worldPicker=new System.Windows.Forms.FolderBrowserDialog{Description=localization.Text("Папка мира с level.dat")};if(worldPicker.ShowDialog()==System.Windows.Forms.DialogResult.OK)await Task.Run(()=>library.ImportWorld(d.Str("instanceId"),worldPicker.SelectedPath));}
+    return null;
    }
    case "renameScreenshot":
    {
@@ -567,12 +681,48 @@ public partial class MainWindow : Window
    case "exportInstance":
    {
     var exportInstance=store.Get(d.Str("instanceId"));
-    var exportDialog=new Microsoft.Win32.SaveFileDialog{Filter="Prism / MultiMC ZIP|*.zip",DefaultExt=".zip",FileName=string.Concat(exportInstance.Name.Select(c=>Path.GetInvalidFileNameChars().Contains(c)?'_':c))+".zip"};
-    if(exportDialog.ShowDialog()!=true)return new{cancelled=true};await archives.Export(exportInstance.Id,exportDialog.FileName,d["includeWorlds"]?.GetValue<bool>()??false,d.Str("target"));return new{cancelled=false};
+    var exportTarget=d.Str("target");
+    var safeName=string.Concat(exportInstance.Name.Select(c=>Path.GetInvalidFileNameChars().Contains(c)?'_':c));
+    var (filter,ext)=exportTarget switch
+    {
+     "modrinth"=>("Modrinth Modpack (*.mrpack)|*.mrpack",".mrpack"),
+     "curseforge"=>("CurseForge Modpack (*.zip)|*.zip",".zip"),
+     _=>("Prism / MultiMC ZIP (*.zip)|*.zip",".zip")
+    };
+    var exportDialog=new Microsoft.Win32.SaveFileDialog{Filter=filter,DefaultExt=ext,FileName=safeName+ext};
+    if(exportDialog.ShowDialog()!=true)return new{cancelled=true};await archives.Export(exportInstance.Id,exportDialog.FileName,d["includeWorlds"]?.GetValue<bool>()??false,exportTarget);return new{cancelled=false};
    }
    case "importPack":
    {
-    var pack=new Microsoft.Win32.OpenFileDialog{Filter=localization.Filter("Модпаки|*.mrpack;*.zip")};if(pack.ShowDialog()==true){if(pack.FileName.EndsWith(".mrpack",StringComparison.OrdinalIgnoreCase))await catalog.ImportMrpack(pack.FileName);else{using var archive=System.IO.Compression.ZipFile.OpenRead(pack.FileName);var curse=archive.GetEntry("manifest.json")!=null;archive.Dispose();if(curse)await catalog.ImportCursePack(pack.FileName);else await Task.Run(()=>archives.Import(pack.FileName));}}return State();
+    var format=d.Str("format");
+    var filter=format switch
+    {
+     "modrinth"=>"Modrinth Modpack (*.mrpack)|*.mrpack",
+     "curseforge"=>"CurseForge Modpack (*.zip)|*.zip",
+     "prism"=>"Prism / MultiMC (*.zip)|*.zip",
+     _=>localization.Filter("Модпаки|*.mrpack;*.zip")
+    };
+    var pack=new Microsoft.Win32.OpenFileDialog{Filter=filter};
+    if(pack.ShowDialog()==true)
+    {
+     if(format=="modrinth"||(string.IsNullOrEmpty(format)&&pack.FileName.EndsWith(".mrpack",StringComparison.OrdinalIgnoreCase)))
+      await catalog.ImportMrpack(pack.FileName);
+     else if(format=="curseforge")
+      await catalog.ImportCursePack(pack.FileName);
+     else if(format=="prism")
+      await Task.Run(()=>archives.Import(pack.FileName));
+     else
+     {
+      using var archive=System.IO.Compression.ZipFile.OpenRead(pack.FileName);
+      var curse=archive.GetEntry("manifest.json")!=null;
+      var mr=archive.GetEntry("modrinth.index.json")!=null;
+      archive.Dispose();
+      if(mr)await catalog.ImportMrpack(pack.FileName);
+      else if(curse)await catalog.ImportCursePack(pack.FileName);
+      else await Task.Run(()=>archives.Import(pack.FileName));
+     }
+    }
+    return State();
    }
    case "profileAction":
    {
@@ -589,6 +739,53 @@ public partial class MainWindow : Window
    case "gpus":
    {
     return await Task.Run(()=>GetGpus());
+   }
+   case "searchGifs":
+   {
+    return await ChatMedia.SearchGifs(d.Str("query"),d.Str("klipyKey"));
+   }
+   case "fetchEmbed":
+   {
+    return await ChatMedia.FetchEmbed(d.Str("url"));
+   }
+   case "openPrismWindow":
+   {
+    await OpenPrismChildWindow(d.Str("mode"),d.Str("instanceId"),d.Str("tab"),d.Str("title"),d.Str("player"));
+    return new{ok=true};
+   }
+   case "systemSound":
+   {
+    var key=d.Str("key");
+    if(key is not ("notification" or "toast" or "ring" or "join" or "join-low" or "toggle" or "toggle-low"))throw new IOException("Неизвестный системный звук");
+    var dir=Path.Combine(mediaLibrary.Root,"system-sounds");Directory.CreateDirectory(dir);
+    if(d.Str("operation")=="reset")
+    {
+     if(store.Config.SystemSounds.Remove(key,out var old)&&!string.IsNullOrWhiteSpace(old)){var p=Path.Combine(dir,old);try{if(File.Exists(p))File.Delete(p);}catch{}}
+     store.Save();return State();
+    }
+    var dlg=new Microsoft.Win32.OpenFileDialog{Filter="Аудио файлы (*.mp3;*.wav;*.ogg)|*.mp3;*.wav;*.ogg"};
+    if(dlg.ShowDialog(this)!=true)return null;
+    var ext=Path.GetExtension(dlg.FileName).ToLowerInvariant();
+    if(ext is not (".mp3" or ".wav" or ".ogg"))throw new IOException("Поддерживаются только MP3, WAV и OGG");
+    if(new FileInfo(dlg.FileName).Length>15*1024*1024)throw new IOException("Файл звука слишком большой (макс. 15 МБ)");
+    var destName=key+"_"+Guid.NewGuid().ToString("N")[..8]+ext;
+    File.Copy(dlg.FileName,Path.Combine(dir,destName),true);
+    if(store.Config.SystemSounds.TryGetValue(key,out var prev)&&!string.IsNullOrWhiteSpace(prev)){var p=Path.Combine(dir,prev);try{if(File.Exists(p))File.Delete(p);}catch{}}
+    store.Config.SystemSounds[key]=destName;store.Save();return State();
+   }
+   case "p2pPack":
+   {
+    switch(d.Str("operation"))
+    {
+     case "prepareExport":return await p2pPackTransfer.PrepareExport(d.Str("instanceId"));
+     case "readChunk":return await p2pPackTransfer.ReadChunk(d.Str("transferId"),d["offset"]?.GetValue<long>()??0,d["length"]?.GetValue<int>()??16384);
+     case "closeExport":p2pPackTransfer.CloseExport(d.Str("transferId"));return new{ok=true};
+     case "beginReceive":return p2pPackTransfer.BeginReceive(d.Str("transferId"),d.Str("sha256"));
+     case "writeChunk":return await p2pPackTransfer.WriteChunk(d.Str("transferId"),d.Str("data"));
+     case "commitReceive":{var inst=await p2pPackTransfer.CommitReceive(d.Str("transferId"));return new{instance=inst,state=State()};}
+     case "cancelReceive":p2pPackTransfer.CancelReceive(d.Str("transferId"));return new{ok=true};
+     default:throw new IOException("Неизвестная операция p2pPack");
+    }
    }
    default:
    {

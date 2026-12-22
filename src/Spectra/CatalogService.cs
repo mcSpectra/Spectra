@@ -97,7 +97,7 @@ public sealed partial class CatalogService(Store store,GameService game,Action<o
    foreach(var old in outdated){var backup=Path.Combine(stage,"old-"+Guid.NewGuid().ToString("N"));File.Move(old,backup);restored.Add((old,backup));}
    foreach(var item in ready){var dest=Store.SafePath(item.Folder,item.File.Name);if(item.Existing==dest)continue;if(File.Exists(dest)){var backup=Store.SafePath(stage,"backup/"+FileKey(item.File));Directory.CreateDirectory(Path.GetDirectoryName(backup)!);File.Move(dest,backup);restored.Add((dest,backup));}
     if(item.Existing!=null){File.Move(item.Existing,dest);restored.Add((item.Existing,dest));}else{File.Move(Store.SafePath(stage,FileKey(item.File)),dest);committed.Add(dest);}}
-   if(kind=="mods"){foreach(var file in plan)i.ModSides[file.Name]=file.Side;store.Save();}else if(kind=="pack"){i.PendingManualFiles.Clear();store.Save();}
+   if(kind=="mods"){foreach(var file in plan){i.ModSides[file.Name]=file.Side;if(file.ProjectId!="")i.ContentSources[file.Name]=new(file.Algorithm=="SHA512"?"modrinth":"curseforge",file.ProjectId,kind);}store.Save();}else if(kind is "shaders" or "resources"){foreach(var file in plan)if(file.ProjectId!="")i.ContentSources[file.Name]=new(file.Algorithm=="SHA512"?"modrinth":"curseforge",file.ProjectId,kind);store.Save();}else if(kind=="pack"){i.PendingManualFiles.Clear();store.Save();}
    emit(new{type="progress",instanceId=i.Id,message="Мод и обязательные зависимости установлены",percent=100});
    if(planId!="")manualPlans.TryRemove(planId,out _);return new{status="installed",message="Дополнения установлены",restartRequired=game.Running.ContainsKey(i.Id)};
   }catch{foreach(var path in committed)if(File.Exists(path))File.Delete(path);foreach(var item in restored.AsEnumerable().Reverse())if(File.Exists(item.Backup))File.Move(item.Backup,item.Original,true);throw;}
@@ -171,7 +171,6 @@ public sealed partial class CatalogService(Store store,GameService game,Action<o
  }
  public async Task<Instance> ImportCursePack(string path)
  {
-  if(string.IsNullOrWhiteSpace(store.Config.CurseForgeKey))throw new IOException("Для импорта CurseForge нужен API-ключ");
   await installation.WaitAsync();Instance? instance=null;
   try
   {
@@ -180,6 +179,7 @@ public sealed partial class CatalogService(Store store,GameService game,Action<o
    var loader=minecraft["modLoaders"]?.AsArray().FirstOrDefault(x=>x?["primary"]?.GetValue<bool>()==true)??minecraft["modLoaders"]?.AsArray().FirstOrDefault();
    if(loader!=null){var id=loader.Str("id");var separator=id.IndexOf('-');if(separator<0)throw new IOException("Неизвестный загрузчик модпака");instance.Loader=id[..separator];instance.LoaderVersion=id[(separator+1)..];if(instance.Loader is not ("forge" or "neoforge" or "fabric" or "quilt"))throw new IOException("Загрузчик не поддерживается");}
    var root=store.Folder(instance);var files=n["files"]!.AsArray();if(files.Count>10000)throw new IOException("Слишком много файлов");
+   if(files.Count>0&&string.IsNullOrWhiteSpace(store.Config.CurseForgeKey))throw new IOException("Для импорта CurseForge нужен API-ключ");
    foreach(var item in files)
    {
     var file=(await Curse("https://api.curseforge.com/v1/mods/"+Q(item.Str("projectID"))+"/files/"+Q(item.Str("fileID"))))["data"]!;

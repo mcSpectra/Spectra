@@ -26,6 +26,10 @@ public record Instance
  public string Banner { get; set; } = "";
  public GameSettings Settings { get; set; } = new();
  public Dictionary<string,string> ModSides {get;set;}=new();
+ public Dictionary<string,ContentTrack> ContentSources {get;set;}=new();
+ public bool AutoVanilla {get;set;}
+ public string Group {get;set;}="";
+ public string CustomJar {get;set;}="";
  public string PackSource {get;set;}="";
  public string PackId {get;set;}="";
  public string PackVersion {get;set;}="";
@@ -33,6 +37,7 @@ public record Instance
  public DateTime? CreatedAt {get;set;}
  public DateTime? LastPlayed { get; set; }
 }
+public record ContentTrack(string Source,string ProjectId,string Kind);
 public record PendingPackFile
 {
  public string ProjectId {get;set;}="";
@@ -78,6 +83,8 @@ public record LauncherPreferences
  public bool FriendGameNotifications {get;set;}=true;
  public bool ChatNotifications {get;set;}=true;
  public bool GroupNotifications {get;set;}=true;
+ public bool KeepIncompatibleMods {get;set;}=true;
+ public bool AllowFriendPackRequests {get;set;}=true;
 }
 public record LauncherMediaAsset
 {
@@ -129,6 +136,10 @@ public record Configuration
  public string SelectedBedrockLabel {get;set;}="";
  public string SelectedVersion {get;set;}="";
  public string SelectedInstance {get;set;}="";
+ public Dictionary<string,string> VersionAutoVanilla {get;set;}=new();
+ public Dictionary<string,string> SystemSounds {get;set;}=new(StringComparer.OrdinalIgnoreCase);
+ public List<string> InstanceGroups {get;set;}=[];
+ public string InstanceGroupStyle {get;set;}="prism";
  public string VersionsView {get;set;}="cards";
  public string InstancesView {get;set;}="cards";
  public List<SavedSkin> Skins {get;set;}=[];
@@ -140,6 +151,7 @@ public sealed class Store
  public string Root { get; } = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Spectra");
  public Configuration Config { get; private set; }
  public Store(string? root=null) { if(root!=null)Root=Path.GetFullPath(root);Directory.CreateDirectory(Root); var p=Path.Combine(Root,"config.json"); Config=File.Exists(p)?JsonSerializer.Deserialize<Configuration>(File.ReadAllText(p),Json)??new():new();
+ Config.VersionAutoVanilla??=new();Config.SystemSounds??=new(StringComparer.OrdinalIgnoreCase);Config.InstanceGroups??=[];Config.Preferences??=new();if(Config.InstanceGroupStyle is not ("prism" or "android"))Config.InstanceGroupStyle="prism";
  foreach(var instance in Config.Instances){var directory=Path.Combine(Root,"instances",instance.Id);if(instance.CreatedAt==null&&Directory.Exists(directory))instance.CreatedAt=Directory.GetCreationTimeUtc(directory);}
  var secretPath=Path.Combine(Root,"connections.dat");if(File.Exists(secretPath)){var decrypted=ProtectedData.Unprotect(File.ReadAllBytes(secretPath),null,DataProtectionScope.CurrentUser);var secret=JsonSerializer.Deserialize<Dictionary<string,string>>(decrypted)!;Config.CurseForgeKey=secret.GetValueOrDefault("curseforge","");Config.CraftyKey=secret.GetValueOrDefault("crafty","");}
  if(!Config.FriendsEndpointInitialized){if(string.IsNullOrWhiteSpace(Config.FriendsEndpoint))Config.FriendsEndpoint="https://spectra-friends.spectrafriends.workers.dev";Config.FriendsEndpointInitialized=true;Save();}
