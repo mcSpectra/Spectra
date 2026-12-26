@@ -187,15 +187,15 @@ readonly DispatcherTimer socialPollTimer=new(){Interval=TimeSpan.FromSeconds(2.5
   try
   {
    var message=JsonNode.Parse(e.WebMessageAsJson)!;requestId=message.Str("id");if(!activeRequests.Add(requestId))return;
-   var action=message.Str("action");var d=message["data"]??new JsonObject();transfer=action is "applyContentUpdates" or "migrateInstanceContent" or "contentDownload" or "contentImport" or "installVersion" or "packContents" or "bedrockLaunch" or "bedrockDownload" or "launchMany" or "launch" or "launchTarget" or "install" or "installManual" or "installPack" or "importPack" or "importInstance" or "exportInstance" or "installFriendPack" or "joinFriend";Net.ProgressSink.Value=Emit;object? result;
-   if(action is "copyInstance" or "replaceMinecraftJar" or "addContentFiles" or "applyContentUpdates" or "saveInstanceGroups" or "setInstanceGroup" or "migrateInstanceContent" or "setVersionAutoVanilla" or "toggleAutoVanilla" or "contentDownload" or "contentImport" or "bedrockContentDelete" or "installVersion" or "deleteVersion" or "launchMany" or "launch" or "launchTarget" or "joinFriend" or "install" or "installManual" or "installPack" or "installFriendPack" or "importPack" or "importInstance" or "dropPack" or "exportInstance" or "saveInstance" or "deleteInstance" or "enableFiles" or "deleteFiles" or "toggle" or "serverAction" or "worldAction"){await libraryMutation.WaitAsync();mutating=true;}
+   var action=message.Str("action");var d=message["data"]??new JsonObject();transfer=action is "migrateExternalLauncher" or "applyContentUpdates" or "migrateInstanceContent" or "contentDownload" or "contentImport" or "installVersion" or "packContents" or "bedrockLaunch" or "bedrockDownload" or "launchMany" or "launch" or "launchTarget" or "install" or "installManual" or "installPack" or "importPack" or "importInstance" or "exportInstance" or "installFriendPack" or "joinFriend";Net.ProgressSink.Value=Emit;object? result;
+   if(action is "migrateExternalLauncher" or "copyInstance" or "replaceMinecraftJar" or "addContentFiles" or "applyContentUpdates" or "saveInstanceGroups" or "setInstanceGroup" or "migrateInstanceContent" or "setVersionAutoVanilla" or "toggleAutoVanilla" or "contentDownload" or "contentImport" or "bedrockContentDelete" or "installVersion" or "deleteVersion" or "launchMany" or "launch" or "launchTarget" or "joinFriend" or "install" or "installManual" or "installPack" or "installFriendPack" or "importPack" or "importInstance" or "dropPack" or "exportInstance" or "saveInstance" or "deleteInstance" or "enableFiles" or "deleteFiles" or "toggle" or "serverAction" or "worldAction"){await libraryMutation.WaitAsync();mutating=true;}
    if(action=="dropPack")
    {
     transfer=true;var files=e.AdditionalObjects.OfType<CoreWebView2File>().ToArray();if(files.Length!=1||!files[0].Path.EndsWith(".zip",StringComparison.OrdinalIgnoreCase))throw new IOException("Перенесите один ZIP-архив сборки");
     await Task.Run(()=>archives.Import(files[0].Path));result=State();Emit(new{type="transferComplete"});
    }
    else result=await Handle(action,d);
-   if(action is "applyContentUpdates" or "migrateInstanceContent" or "contentDownload" or "contentImport" or "installVersion" or "packContents" or "bedrockLaunch" or "bedrockDownload" or "launchMany" or "launch" or "launchTarget" or "install" or "installManual" or "installPack" or "importPack" or "importInstance" or "exportInstance" or "installFriendPack" or "joinFriend")Emit(new{type="transferComplete"});
+   if(action is "migrateExternalLauncher" or "applyContentUpdates" or "migrateInstanceContent" or "contentDownload" or "contentImport" or "installVersion" or "packContents" or "bedrockLaunch" or "bedrockDownload" or "launchMany" or "launch" or "launchTarget" or "install" or "installManual" or "installPack" or "importPack" or "importInstance" or "exportInstance" or "installFriendPack" or "joinFriend")Emit(new{type="transferComplete"});
    Emit(new{type="reply",id=requestId,ok=true,result});
   }
   catch(Exception ex){if(transfer)Emit(new{type="transferComplete"});Emit(new{type="reply",id=requestId,ok=false,error=localization.Text(ex.Message),status=ex is FriendsRequestException requestError?requestError.Status:0});}
@@ -673,6 +673,24 @@ readonly DispatcherTimer socialPollTimer=new(){Interval=TimeSpan.FromSeconds(2.5
    case "installPack":
    {
     var pack=await catalog.InstallPack(d.Str("source"),d.Str("projectId"),d.Str("versionId"));return pack.GetType().GetProperty("status")?.GetValue(pack)?.ToString()=="manualPackArchive"?pack:State();
+   }
+   case "detectExternalLauncher":
+   {
+    var launcher=d.Str("launcher")=="multimc"?"multimc":"prism";
+    return await Task.Run(()=>archives.DetectLauncherInstances(launcher));
+   }
+   case "pickExternalLauncherFolder":
+   {
+    var launcher=d.Str("launcher")=="multimc"?"multimc":"prism";
+    using var dialog=new System.Windows.Forms.FolderBrowserDialog{Description=launcher=="multimc"?"Выберите папку MultiMC или папку instances":"Выберите папку Prism Launcher или папку instances",UseDescriptionForTitle=true};
+    if(dialog.ShowDialog()!=System.Windows.Forms.DialogResult.OK)return new{cancelled=true};
+    return await Task.Run(()=>archives.ScanInstancesFolder(launcher,dialog.SelectedPath));
+   }
+   case "migrateExternalLauncher":
+   {
+    var path=d.Str("path");
+    var res=await archives.ImportFromLauncherFolder(path);
+    return new{res.Imported,res.Skipped,res.Total,res.Errors,state=State()};
    }
    case "importInstance":
    {
