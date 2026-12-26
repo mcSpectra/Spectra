@@ -187,7 +187,7 @@ readonly DispatcherTimer socialPollTimer=new(){Interval=TimeSpan.FromSeconds(2.5
   try
   {
    var message=JsonNode.Parse(e.WebMessageAsJson)!;requestId=message.Str("id");if(!activeRequests.Add(requestId))return;
-   var action=message.Str("action");var d=message["data"]??new JsonObject();transfer=action is "migrateExternalLauncher" or "applyContentUpdates" or "migrateInstanceContent" or "contentDownload" or "contentImport" or "installVersion" or "packContents" or "bedrockLaunch" or "bedrockDownload" or "launchMany" or "launch" or "launchTarget" or "install" or "installManual" or "installPack" or "importPack" or "importInstance" or "exportInstance" or "installFriendPack" or "joinFriend";Net.ProgressSink.Value=Emit;object? result;
+   var action=message.Str("action");var d=message["data"]??new JsonObject();transfer=action is "setSkinVariant" or "profileEquip" or "migrateExternalLauncher" or "applyContentUpdates" or "migrateInstanceContent" or "contentDownload" or "contentImport" or "installVersion" or "packContents" or "bedrockLaunch" or "bedrockDownload" or "launchMany" or "launch" or "launchTarget" or "install" or "installManual" or "installPack" or "importPack" or "importInstance" or "exportInstance" or "installFriendPack" or "joinFriend";Net.ProgressSink.Value=Emit;object? result;
    if(action is "migrateExternalLauncher" or "copyInstance" or "replaceMinecraftJar" or "addContentFiles" or "applyContentUpdates" or "saveInstanceGroups" or "setInstanceGroup" or "migrateInstanceContent" or "setVersionAutoVanilla" or "toggleAutoVanilla" or "contentDownload" or "contentImport" or "bedrockContentDelete" or "installVersion" or "deleteVersion" or "launchMany" or "launch" or "launchTarget" or "joinFriend" or "install" or "installManual" or "installPack" or "installFriendPack" or "importPack" or "importInstance" or "dropPack" or "exportInstance" or "saveInstance" or "deleteInstance" or "enableFiles" or "deleteFiles" or "toggle" or "serverAction" or "worldAction"){await libraryMutation.WaitAsync();mutating=true;}
    if(action=="dropPack")
    {
@@ -195,7 +195,7 @@ readonly DispatcherTimer socialPollTimer=new(){Interval=TimeSpan.FromSeconds(2.5
     await Task.Run(()=>archives.Import(files[0].Path));result=State();Emit(new{type="transferComplete"});
    }
    else result=await Handle(action,d);
-   if(action is "migrateExternalLauncher" or "applyContentUpdates" or "migrateInstanceContent" or "contentDownload" or "contentImport" or "installVersion" or "packContents" or "bedrockLaunch" or "bedrockDownload" or "launchMany" or "launch" or "launchTarget" or "install" or "installManual" or "installPack" or "importPack" or "importInstance" or "exportInstance" or "installFriendPack" or "joinFriend")Emit(new{type="transferComplete"});
+   if(action is "setSkinVariant" or "profileEquip" or "migrateExternalLauncher" or "applyContentUpdates" or "migrateInstanceContent" or "contentDownload" or "contentImport" or "installVersion" or "packContents" or "bedrockLaunch" or "bedrockDownload" or "launchMany" or "launch" or "launchTarget" or "install" or "installManual" or "installPack" or "importPack" or "importInstance" or "exportInstance" or "installFriendPack" or "joinFriend")Emit(new{type="transferComplete"});
    Emit(new{type="reply",id=requestId,ok=true,result});
   }
   catch(Exception ex){if(transfer)Emit(new{type="transferComplete"});Emit(new{type="reply",id=requestId,ok=false,error=localization.Text(ex.Message),status=ex is FriendsRequestException requestError?requestError.Status:0});}
