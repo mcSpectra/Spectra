@@ -73,7 +73,7 @@ html body #friendsPanel .friends-self[data-presence=playing] .identity-status,
 html body #friendsPanel .friends-self[data-presence=playing-away] .identity-status,
 html body #friendsPanel .friend-row[data-presence=playing] .friend-details>small,
 html body #friendsPanel .friend-group[data-friend-group=playing]>summary{
-  color:#5fd36a!important;
+  color:#8fbe62!important;
   opacity:1!important;
 }
 html body #friendsPanel .friends-tabs{

@@ -93,7 +93,7 @@ window.SpectraP2pPack=(()=>{
   const tx={
    reqId,role:'host',peerId:req.senderId,peerName:req.senderName,
    status:'Экспортируем сборку в .zip…',percent:8,doneBytes:0,totalBytes:0,
-   pc:null,dc:null,transferId:'',remoteIce:[],poll:0
+   pc:null,dc:null,transferId:'',remoteIce:[],poll:0,attempt:0,connectTimer:0,retryTimer:0,exp:null
   };
   active.set(reqId,tx);
   renderBanners();
@@ -102,58 +102,10 @@ window.SpectraP2pPack=(()=>{
    await sendP2p(req.senderId,{op:'accepted',reqId});
    const exp=await api('p2pPack',{operation:'prepareExport',instanceId:''});
    if(!active.has(reqId))return;
+   tx.exp=exp;
    tx.transferId=exp.transferId;
    tx.totalBytes=exp.totalBytes;
-   tx.status='Подключаемся по P2P к '+req.senderName+'…';
-   tx.percent=16;
-   renderBanners();
-
-   const iceServers=await getIceServers();
-   const pc=new RTCPeerConnection({iceServers,iceTransportPolicy:'all'});
-   tx.pc=pc;
-   const dc=pc.createDataChannel('spectra-pack',{ordered:true});
-   tx.dc=dc;
-   dc.bufferedAmountLowThreshold=65536;
-   pc.onicecandidate=e=>{if(e.candidate&&active.has(reqId))sendP2p(req.senderId,{op:'ice',reqId,candidate:e.candidate.toJSON()}).catch(()=>{});};
-   pc.onconnectionstatechange=()=>{if(['failed','closed'].includes(pc.connectionState)&&active.has(reqId)&&tx.percent<100){toast('P2P-соединение для передачи сборки прервано');cancelTransfer(reqId,false);}};
-
-   dc.onopen=async()=>{
-    try{
-     dc.send(JSON.stringify({op:'meta',transferId:exp.transferId,instanceName:exp.instanceName,totalBytes:exp.totalBytes,sha256:exp.sha256}));
-     let offset=0;
-     const chunkSize=16384;
-     while(offset<exp.totalBytes&&active.has(reqId)&&dc.readyState==='open'){
-      if(dc.bufferedAmount>262144){
-       await new Promise(r=>setTimeout(r,20));
-       continue;
-      }
-      const chunk=await api('p2pPack',{operation:'readChunk',transferId:exp.transferId,offset,length:chunkSize});
-      if(!active.has(reqId)||dc.readyState!=='open')break;
-      if(chunk.data)dc.send(JSON.stringify({op:'chunk',data:chunk.data}));
-      offset+=chunk.read;
-      tx.doneBytes=offset;
-      tx.percent=18+Math.round((offset/Math.max(1,exp.totalBytes))*80);
-      tx.status='Передача по P2P…';
-      renderBanners();
-      if(chunk.eof)break;
-     }
-     if(active.has(reqId)&&dc.readyState==='open'){
-      dc.send(JSON.stringify({op:'done'}));
-      tx.percent=100;
-      tx.status='Сборка передана!';
-      renderBanners();
-      toast('Сборка успешно передана '+req.senderName);
-      setTimeout(()=>cancelTransfer(reqId,false),3000);
-     }
-    }catch(err){
-     toast('Ошибка передачи: '+(err.message||err));
-     cancelTransfer(reqId,true);
-    }
-   };
-
-   const offer=await pc.createOffer();
-   await pc.setLocalDescription(offer);
-   await sendP2p(req.senderId,{op:'offer',reqId,description:pc.localDescription.toJSON(),instanceName:exp.instanceName,totalBytes:exp.totalBytes});
+   await connectHostPeer(tx);
   }catch(err){
    toast('Не удалось экспортировать сборку: '+(err.message||err));
    await sendP2p(req.senderId,{op:'decline',reqId,reason:err.message||'Ошибка экспорта'}).catch(()=>{});
@@ -161,11 +113,95 @@ window.SpectraP2pPack=(()=>{
   }
  }
 
+ function scheduleHostRetry(tx,reason=''){
+  if(!active.has(tx.reqId)||tx.percent>=100||tx.retryTimer)return;
+  clearTimeout(tx.connectTimer);tx.connectTimer=0;
+  try{tx.dc?.close();}catch{}
+  try{tx.pc?.close();}catch{}
+  tx.dc=null;tx.pc=null;tx.remoteIce=[];
+  const nextAttempt=(tx.attempt||1)+1;
+  tx.status=(reason?reason+' · ':'')+'Повторная попытка подключения (#'+nextAttempt+')…';
+  tx.percent=14;
+  renderBanners();
+  tx.retryTimer=setTimeout(()=>{
+   tx.retryTimer=0;
+   if(active.has(tx.reqId)&&tx.percent<100)connectHostPeer(tx).catch(()=>scheduleHostRetry(tx,'Ошибка сети'));
+  },2500);
+ }
+
+ async function connectHostPeer(tx){
+  const reqId=tx.reqId,exp=tx.exp;
+  if(!active.has(reqId)||!exp||tx.percent>=100)return;
+  clearTimeout(tx.connectTimer);clearTimeout(tx.retryTimer);tx.retryTimer=0;
+  try{tx.dc?.close();}catch{}
+  try{tx.pc?.close();}catch{}
+  tx.attempt=(tx.attempt||0)+1;
+  tx.remoteIce=[];
+  tx.status=tx.attempt>1?`Подключаемся по P2P к ${tx.peerName} (попытка #${tx.attempt})…`:`Подключаемся по P2P к ${tx.peerName}…`;
+  tx.percent=16;
+  renderBanners();
+
+  const iceServers=await getIceServers();
+  if(!active.has(reqId))return;
+  const pc=new RTCPeerConnection({iceServers,iceTransportPolicy:'all'});
+  tx.pc=pc;
+  const dc=pc.createDataChannel('spectra-pack',{ordered:true});
+  tx.dc=dc;
+  dc.bufferedAmountLowThreshold=65536;
+  pc.onicecandidate=e=>{if(e.candidate&&active.has(reqId)&&tx.pc===pc)sendP2p(tx.peerId,{op:'ice',reqId,attempt:tx.attempt,candidate:e.candidate.toJSON()}).catch(()=>{});};
+  const onFail=()=>{if(active.has(reqId)&&tx.pc===pc&&tx.percent<100)scheduleHostRetry(tx,'Не удалось подключиться по P2P');};
+  pc.oniceconnectionstatechange=()=>{if(['failed','disconnected'].includes(pc.iceConnectionState))onFail();};
+  pc.onconnectionstatechange=()=>{if(['failed','closed','disconnected'].includes(pc.connectionState))onFail();};
+  tx.connectTimer=setTimeout(()=>{if(active.has(reqId)&&tx.pc===pc&&dc.readyState!=='open'&&tx.percent<100)scheduleHostRetry(tx,'Таймаут подключения');},18000);
+
+  dc.onopen=async()=>{
+   clearTimeout(tx.connectTimer);tx.connectTimer=0;
+   try{
+    dc.send(JSON.stringify({op:'meta',transferId:exp.transferId,instanceName:exp.instanceName,totalBytes:exp.totalBytes,sha256:exp.sha256}));
+    let offset=0;
+    const chunkSize=16384;
+    while(offset<exp.totalBytes&&active.has(reqId)&&tx.dc===dc&&dc.readyState==='open'){
+     if(dc.bufferedAmount>262144){
+      await new Promise(r=>setTimeout(r,20));
+      continue;
+     }
+     const chunk=await api('p2pPack',{operation:'readChunk',transferId:exp.transferId,offset,length:chunkSize});
+     if(!active.has(reqId)||tx.dc!==dc||dc.readyState!=='open')break;
+     if(chunk.data)dc.send(JSON.stringify({op:'chunk',data:chunk.data}));
+     offset+=chunk.read;
+     tx.doneBytes=offset;
+     tx.percent=18+Math.round((offset/Math.max(1,exp.totalBytes))*80);
+     tx.status='Передача по P2P…';
+     renderBanners();
+     if(chunk.eof)break;
+    }
+    if(active.has(reqId)&&tx.dc===dc&&dc.readyState==='open'){
+     dc.send(JSON.stringify({op:'done'}));
+     tx.percent=100;
+     tx.status='Сборка передана!';
+     renderBanners();
+     toast('Сборка успешно передана '+tx.peerName);
+     setTimeout(()=>cancelTransfer(reqId,false),3000);
+    }else if(active.has(reqId)&&tx.percent<100){
+     scheduleHostRetry(tx,'Соединение прервано');
+    }
+   }catch(err){
+    if(active.has(reqId)&&tx.percent<100)scheduleHostRetry(tx,'Сбой передачи');
+   }
+  };
+
+  const offer=await pc.createOffer();
+  await pc.setLocalDescription(offer);
+  await sendP2p(tx.peerId,{op:'offer',reqId,attempt:tx.attempt,description:pc.localDescription.toJSON(),instanceName:exp.instanceName,totalBytes:exp.totalBytes});
+ }
+
  function cancelTransfer(reqId,notifyPeer){
   const tx=active.get(reqId);
   if(!tx)return;
   active.delete(reqId);
   clearInterval(tx.poll);
+  clearTimeout(tx.connectTimer);
+  clearTimeout(tx.retryTimer);
   try{tx.dc?.close();}catch{}
   try{tx.pc?.close();}catch{}
   if(tx.transferId){
@@ -208,34 +244,57 @@ window.SpectraP2pPack=(()=>{
    return;
   }
 
+  if(p.op==='retry'&&tx.role==='host'){
+   scheduleHostRetry(tx,'Переподключение по запросу друга');
+   return;
+  }
+
   if(p.op==='ice'&&p.candidate){
+   if(p.attempt&&tx.attempt&&p.attempt!==tx.attempt)return;
    if(tx.pc?.remoteDescription)await tx.pc.addIceCandidate(p.candidate).catch(()=>{});
    else tx.remoteIce.push(p.candidate);
    return;
   }
 
   if(p.op==='answer'&&tx.role==='host'&&tx.pc){
-   await tx.pc.setRemoteDescription(p.description);
+   if(p.attempt&&tx.attempt&&p.attempt!==tx.attempt)return;
+   await tx.pc.setRemoteDescription(p.description).catch(()=>{});
    for(const c of tx.remoteIce.splice(0))await tx.pc.addIceCandidate(c).catch(()=>{});
    return;
   }
 
   if(p.op==='offer'&&tx.role==='client'){
-   tx.status='Подключаемся по P2P…';
+   clearTimeout(tx.connectTimer);clearTimeout(tx.retryTimer);
+   try{tx.dc?.close();}catch{}
+   try{tx.pc?.close();}catch{}
+   if(tx.transferId){api('p2pPack',{operation:'cancelReceive',transferId:tx.transferId}).catch(()=>{});tx.transferId='';}
+   tx.attempt=p.attempt||((tx.attempt||0)+1);
+   tx.remoteIce=[];
+   tx.doneBytes=0;
+   tx.status=tx.attempt>1?`Повторное подключение по P2P (попытка #${tx.attempt})…`:'Подключаемся по P2P…';
    tx.percent=16;
    tx.totalBytes=p.totalBytes||0;
    renderBanners();
    const iceServers=await getIceServers();
+   if(!active.has(reqId))return;
    const pc=new RTCPeerConnection({iceServers,iceTransportPolicy:'all'});
    tx.pc=pc;
-   pc.onicecandidate=e=>{if(e.candidate&&active.has(reqId))sendP2p(senderId,{op:'ice',reqId,candidate:e.candidate.toJSON()}).catch(()=>{});};
+   const clientFail=()=>{
+    if(!active.has(reqId)||tx.pc!==pc||tx.percent>=100)return;
+    tx.status='Не удалось подключиться — повторяем попытку…';
+    renderBanners();
+    sendP2p(senderId,{op:'retry',reqId}).catch(()=>{});
+   };
+   pc.onicecandidate=e=>{if(e.candidate&&active.has(reqId)&&tx.pc===pc)sendP2p(senderId,{op:'ice',reqId,attempt:tx.attempt,candidate:e.candidate.toJSON()}).catch(()=>{});};
+   pc.oniceconnectionstatechange=()=>{if(['failed','disconnected'].includes(pc.iceConnectionState))clientFail();};
+   pc.onconnectionstatechange=()=>{if(['failed','closed','disconnected'].includes(pc.connectionState))clientFail();};
    pc.ondatachannel=ev=>{
     const dc=ev.channel;
     tx.dc=dc;
     let chain=Promise.resolve();
     dc.onmessage=msg=>{
      chain=chain.then(async()=>{
-      if(!active.has(reqId))return;
+      if(!active.has(reqId)||tx.dc!==dc)return;
       const d=JSON.parse(msg.data);
       if(d.op==='meta'){
        tx.transferId=d.transferId;
@@ -264,8 +323,7 @@ window.SpectraP2pPack=(()=>{
        setTimeout(()=>cancelTransfer(reqId,false),3000);
       }
      }).catch(err=>{
-      toast('Ошибка загрузки сборки: '+(err.message||err));
-      cancelTransfer(reqId,true);
+      if(active.has(reqId)&&tx.percent<100)clientFail();
      });
     };
    };
@@ -273,7 +331,7 @@ window.SpectraP2pPack=(()=>{
    for(const c of tx.remoteIce.splice(0))await pc.addIceCandidate(c).catch(()=>{});
    const answer=await pc.createAnswer();
    await pc.setLocalDescription(answer);
-   await sendP2p(senderId,{op:'answer',reqId,description:pc.localDescription.toJSON()});
+   await sendP2p(senderId,{op:'answer',reqId,attempt:tx.attempt,description:pc.localDescription.toJSON()});
   }
  }
 

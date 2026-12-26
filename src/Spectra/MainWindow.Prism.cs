@@ -167,10 +167,13 @@ public partial class MainWindow
     core.PostWebMessageAsJson(JsonSerializer.Serialize(new{type="reply",id=reqId,ok=true,result},Store.Json));
     if(action=="appearance"&&d.Str("theme")!="prism")
     {
+     if(prismMain!=null){exitingPrismToSpectra=true;try{prismMain.Close();}catch{}finally{exitingPrismToSpectra=false;}}
+     foreach(var (childWin,_) in prismChildren.ToArray())try{childWin.Close();}catch{}
+     Show();
+     if(WindowState==WindowState.Minimized)WindowState=WindowState.Normal;
+     Activate();
      if(Browser.CoreWebView2!=null)
       Browser.CoreWebView2.PostWebMessageAsJson(JsonSerializer.Serialize(new{type="prismExitToSettings",state=State()},Store.Json));
-     foreach(var (childWin,_) in prismChildren.ToArray())try{childWin.Close();}catch{}
-     Activate();
     }
     else if(mutating&&Browser.CoreWebView2!=null)
      Browser.CoreWebView2.PostWebMessageAsJson(JsonSerializer.Serialize(new{type="prismSyncState",state=State()},Store.Json));

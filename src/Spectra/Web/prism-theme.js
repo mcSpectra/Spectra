@@ -224,6 +224,7 @@ const SpectraPrism=(()=>{
    </div>
    <footer class="prism12-statusbar">
     <span>${current?`Minecraft ${esc(current.version)} (${esc(current.loader)}), время игры ${esc(selTime)}`:'Готово'}</span>
+    <div class="prism12-progress" id="prismProgress" ${prismProg.active?'':'hidden'}><span id="prismProgressText">${esc(prismProg.text)}</span><div class="prism12-progress-track ${prismProg.indeterminate?'indeterminate':''}"><div class="prism12-progress-fill" id="prismProgressFill" style="width:${prismProg.percent}%"></div></div></div>
     <span>Общее время игры: ${esc(totalTime)}</span>
    </footer>
   </div>`;
@@ -260,7 +261,7 @@ const SpectraPrism=(()=>{
   const token=++viewSeq;
   const edition=localStorage.getItem('spectra.versionEdition')==='bedrock'?'bedrock':'java';
   const totalTime=playtimeText(state.playtime?.totalSeconds);
-  $('#main').innerHTML=`<div class="prism12-root">${toolbarMarkup()}<div class="prism12-body"><div class="prism12-instances" id="prismVerGrid">${empty('Загрузка версий','Получаем список…')}</div><aside class="prism12-widebar" id="prismVerWide"></aside></div><footer class="prism12-statusbar"><span id="prismVerStatus">Версии Minecraft</span><span>Общее время игры: ${esc(totalTime)}</span></footer></div>`;
+  $('#main').innerHTML=`<div class="prism12-root">${toolbarMarkup()}<div class="prism12-body"><div class="prism12-instances" id="prismVerGrid">${empty('Загрузка версий','Получаем список…')}</div><aside class="prism12-widebar" id="prismVerWide"></aside></div><footer class="prism12-statusbar"><span id="prismVerStatus">Версии Minecraft</span><div class="prism12-progress" id="prismProgress" ${prismProg.active?'':'hidden'}><span id="prismProgressText">${esc(prismProg.text)}</span><div class="prism12-progress-track ${prismProg.indeterminate?'indeterminate':''}"><div class="prism12-progress-fill" id="prismProgressFill" style="width:${prismProg.percent}%"></div></div></div><span>Общее время игры: ${esc(totalTime)}</span></footer></div>`;
   bindToolbar();
 
   if(edition==='bedrock'&&typeof SpectraBedrock!=='undefined'){
@@ -489,18 +490,49 @@ const SpectraPrism=(()=>{
   return origNavigate(target);
  };
 
- // Sync state from child windows back to main window
+ const prismProg={active:false,text:'',percent:0,indeterminate:false};
+ function paintPrismProgress(){
+  const host=$('#prismProgress'),txt=$('#prismProgressText'),fill=$('#prismProgressFill');
+  if(!host)return;
+  host.hidden=!prismProg.active;
+  if(txt)txt.textContent=prismProg.text;
+  const track=host.querySelector('.prism12-progress-track');
+  track?.classList.toggle('indeterminate',prismProg.indeterminate);
+  if(fill)fill.style.width=prismProg.percent+'%';
+ }
+
+ // Sync state from child windows & progress events back to main window
  window.chrome?.webview?.addEventListener('message',e=>{
-  if(e.data?.type==='prismExitToSettings'&&e.data.state){
-   if(e.data.state.appearance)SpectraAppearance.apply(e.data.state.appearance);
-   updateState(e.data.state);
+  const m=e.data;
+  if(m?.type==='progress'){
+   const pct=Math.max(0,Math.min(100,Number(m.percent)||0));
+   const sizePart=m.downloadedBytes!=null?' · '+bytes(m.downloadedBytes)+(m.totalBytes>0?' / '+bytes(m.totalBytes):''):'';
+   prismProg.active=true;
+   prismProg.text=(m.message||'Загрузка…')+sizePart;
+   prismProg.percent=pct;
+   prismProg.indeterminate=m.indeterminate===true||!(pct>0);
+   paintPrismProgress();
+   return;
+  }
+  if(m?.type==='transferComplete'||m?.type==='started'||m?.type==='exited'){
+   prismProg.active=false;prismProg.text='';prismProg.percent=0;prismProg.indeterminate=false;
+   paintPrismProgress();
+   return;
+  }
+  if(m?.type==='prismExitToSettings'&&m.state){
+   const appObj=typeof m.state.appearance==='string'?JSON.parse(m.state.appearance):m.state.appearance;
+   if(appObj)SpectraAppearance.apply(appObj);
+   wasPrismActive=false;
+   prismView='instances';
+   updateState(m.state);
    applyBg();
    origNavigate('settings');
    return;
   }
-  if(e.data?.type==='prismSyncState'&&e.data.state){
-   if(e.data.state.appearance)SpectraAppearance.apply(e.data.state.appearance);
-   updateState(e.data.state);
+  if(m?.type==='prismSyncState'&&m.state){
+   const appObj=typeof m.state.appearance==='string'?JSON.parse(m.state.appearance):m.state.appearance;
+   if(appObj)SpectraAppearance.apply(appObj);
+   updateState(m.state);
    applyBg();
    if(page==='instances'&&prismView==='instances')renderInstances();
   }
