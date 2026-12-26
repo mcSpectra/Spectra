@@ -113,6 +113,7 @@ public record Configuration
  public LauncherMediaSettings Media {get;set;}=new();
  [JsonIgnore] public string CurseForgeKey { get; set; } = "";
  [JsonIgnore] public string CraftyKey { get; set; } = "";
+ public string GeminiModel { get; set; } = "";
  public string FriendsEndpoint {get;set;}="https://spectra-friends.spectrafriends.workers.dev";
  public bool FriendsEndpointInitialized {get;set;}
  public bool ShareGameActivity {get;set;}=true;

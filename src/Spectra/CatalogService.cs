@@ -185,7 +185,20 @@ public sealed partial class CatalogService(Store store,GameService game,Action<o
     var file=(await Curse("https://api.curseforge.com/v1/mods/"+Q(item.Str("projectID"))+"/files/"+Q(item.Str("fileID"))))["data"]!;
     var projectId=item.Str("projectID");var fileId=file.Str("id");if(file.Str("modId")!=projectId||fileId!=item.Str("fileID"))throw new IOException("Файл CurseForge не совпадает с манифестом");
     // CurseForge manifests pin the exact files chosen for a pack version. Trust those IDs over stale gameVersions metadata.
-    var project=(await Curse("https://api.curseforge.com/v1/mods/"+Q(projectId)))["data"]!;var classId=project["classId"]?.GetValue<int>()??6;var folder=classId==12?"resourcepacks":classId==6552?"shaderpacks":"mods";var kind=classId==12?"resources":classId==6552?"shaders":classId==6?"mods":"";var filename=file.Str("fileName");if(kind==""||filename!=Path.GetFileName(filename)||filename.IndexOfAny(Path.GetInvalidFileNameChars())>=0)throw new IOException("Неподдерживаемый файл модпака CurseForge");
+    var project=(await Curse("https://api.curseforge.com/v1/mods/"+Q(projectId)))["data"]!;
+    var classId=project["classId"]?.GetValue<int>()??6;
+    var rawName=file.Str("fileName").Trim();
+    var filename=Path.GetFileName(rawName.Replace('\\','/'));
+    foreach(var bad in Path.GetInvalidFileNameChars())filename=filename.Replace(bad,'_');
+    if(string.IsNullOrWhiteSpace(filename)||filename is "." or "..")throw new IOException("Неподдерживаемый файл модпака CurseForge");
+    var (folder,kind)=classId switch{
+     12=>("resourcepacks","resources"),
+     6552=>("shaderpacks","shaders"),
+     6945=>("datapacks","datapacks"),
+     17=>("saves","worlds"),
+     6=>("mods","mods"),
+     _=>filename.EndsWith(".jar",StringComparison.OrdinalIgnoreCase)?("mods","mods"):("datapacks","datapacks")
+    };
     var download=file.Str("downloadUrl");if(string.IsNullOrWhiteSpace(download)){var page=project["links"].Str("websiteUrl").TrimEnd('/')+"/files/"+fileId+"/download";var blockedHash=file["hashes"]?.AsArray().FirstOrDefault(x=>x?["algo"]?.GetValue<int>()==1)?.Str("value")??"";if(blockedHash=="")throw new IOException("CurseForge не предоставил контрольную сумму для "+filename);instance.PendingManualFiles.Add(new PendingPackFile{ProjectId=projectId,FileId=fileId,Name=filename,Folder=folder,Hash=blockedHash,PageUrl=page,Icon=project["logo"].Str("thumbnailUrl"),Kind=kind,Version=mc});continue;}
     emit(new{type="progress",instanceId=instance.Id,message=file.Str("fileName"),percent=0});var sha=file["hashes"]?.AsArray().FirstOrDefault(x=>x?["algo"]?.GetValue<int>()==1)?.Str("value");
     await Net.Download(download,Store.SafePath(root,folder+"/"+filename),sha);
