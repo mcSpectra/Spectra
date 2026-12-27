@@ -142,6 +142,8 @@ readonly DispatcherTimer socialPollTimer=new(){Interval=TimeSpan.FromSeconds(2.5
    core.Settings.AreBrowserAcceleratorKeysEnabled=false;core.Settings.AreDefaultContextMenusEnabled=false;core.Settings.AreDevToolsEnabled=false;core.Settings.IsStatusBarEnabled=false;
    core.SetVirtualHostNameToFolderMapping("app.spectra.local",Path.Combine(AppContext.BaseDirectory,"Web"),CoreWebView2HostResourceAccessKind.DenyCors);
    core.SetVirtualHostNameToFolderMapping("data.spectra.local",store.Root,CoreWebView2HostResourceAccessKind.DenyCors);
+   core.AddWebResourceRequestedFilter("https://data.spectra.local/*",CoreWebView2WebResourceContext.All);
+   core.WebResourceRequested+=(_,e)=>{if(!Uri.TryCreate(e.Request.Uri,UriKind.Absolute,out var reqUri)||!SecurityGuard.IsAllowedDataAssetPath(reqUri.AbsolutePath))e.Response=core.Environment.CreateWebResourceResponse(null,403,"Forbidden","");};
    var skinFolder=Path.Combine(store.Root,"skins");Directory.CreateDirectory(skinFolder);
    core.SetVirtualHostNameToFolderMapping("skins.spectra.local",skinFolder,CoreWebView2HostResourceAccessKind.Allow);
    Directory.CreateDirectory(mediaLibrary.Root);core.SetVirtualHostNameToFolderMapping("media.spectra.local",mediaLibrary.Root,CoreWebView2HostResourceAccessKind.Allow);
@@ -201,7 +203,7 @@ readonly DispatcherTimer socialPollTimer=new(){Interval=TimeSpan.FromSeconds(2.5
   catch(Exception ex){if(transfer)Emit(new{type="transferComplete"});Emit(new{type="reply",id=requestId,ok=false,error=localization.Text(ex.Message),status=ex is FriendsRequestException requestError?requestError.Status:0});}
   finally{Net.ProgressSink.Value=null;if(mutating)libraryMutation.Release();activeRequests.Remove(requestId);}
  }
- object State()=>new{idle=UserActivity.IsAway,launcherVersion=BuildIdentity.Version,testing=Testing.Snapshot(),preferences=store.Config.Preferences,media=mediaLibrary.Snapshot(),startWithWindows=store.Config.StartWithWindows,backgroundLaunch=backgroundPending,updateRecovery=App.UpdateRecovery,playtime=game.Playtime.Snapshot(),accounts=store.Config.Accounts.Select(a=>new{a.Id,a.Name,a.Offline,a.OwnerId,a.ElyName,skin=a.Profile?["skins"]?.AsArray().FirstOrDefault().Str("url")??""}),activeAccountId=store.Config.ActiveAccountId,friendsOwnerId=store.Config.FriendsOwnerId,offline=auth.IsOffline,interfaceScale=store.Config.InterfaceScale,multiClients=store.Config.MultiClients,multiClientCount=store.Config.MultiClientCount,geminiConfigured=crashAssistant.Configured,geminiModel=store.Config.GeminiModel,lastExits=game.LastExits,bedrockRunning=BedrockService.IsRunning(),launcherFullscreen=fullscreen,bedrockSkinFolder=store.Config.BedrockSkinFolder,networkAccount=friends.Account,friendsEndpoint=store.Config.FriendsEndpoint,shareGameActivity=store.Config.ShareGameActivity,hideOnlineStatus=store.Config.HideOnlineStatus,friendsSharingError=friends.LastSharingError,installedCommitName=File.Exists(Path.Combine(AppContext.BaseDirectory,"build-commit-name.txt"))?File.ReadAllText(Path.Combine(AppContext.BaseDirectory,"build-commit-name.txt")).Trim():"",installedCommit=SourceUpdater.InstalledCommit(),updateReport=File.Exists(Path.Combine(store.Root,"updates","last-apply.json"))?JsonNode.Parse(File.ReadAllText(Path.Combine(store.Root,"updates","last-apply.json"))):null,appearance=JsonNode.Parse(store.Config.AppearanceJson),instances=store.Config.Instances,versionAutoVanilla=store.Config.VersionAutoVanilla,systemSounds=store.Config.SystemSounds,instanceGroups=store.Config.InstanceGroups,instanceGroupStyle=store.Config.InstanceGroupStyle,defaults=store.Config.Defaults,profile=auth.Profile,hasAccount=auth.HasSavedAccount,curseForgeConfigured=!string.IsNullOrEmpty(store.Config.CurseForgeKey),craftyConfigured=!string.IsNullOrEmpty(store.Config.CraftyKey),running=game.Running.Keys,runningVersions=game.Activities.Where(x=>game.Running.ContainsKey(x.Key)).ToDictionary(x=>x.Key,x=>x.Value.Version),selection=new{edition=store.Config.SelectedEdition,bedrockId=store.Config.SelectedBedrock,bedrockLabel=store.Config.SelectedBedrockLabel,version=store.Config.SelectedVersion,instanceId=store.Config.SelectedInstance},views=new{versions=store.Config.VersionsView,instances=store.Config.InstancesView},skins=store.Config.Skins.Where(x=>x.Owner==auth.Profile.Str("id")).Select(x=>new{x.Id,x.Name,x.Variant,x.Added,image="https://skins.spectra.local/"+x.Id+".png"})};
+ object State()=>new{idle=UserActivity.IsAway,launcherVersion=BuildIdentity.Version,testing=Testing.Snapshot(),preferences=store.Config.Preferences,media=mediaLibrary.Snapshot(),startWithWindows=store.Config.StartWithWindows,backgroundLaunch=backgroundPending,updateRecovery=App.UpdateRecovery,playtime=game.Playtime.Snapshot(),accounts=store.Config.Accounts.Select(a=>new{a.Id,a.Name,a.Offline,a.OwnerId,a.ElyName,skin=a.Profile?["skins"]?.AsArray().FirstOrDefault().Str("url")??""}),activeAccountId=store.Config.ActiveAccountId,friendsOwnerId=store.Config.FriendsOwnerId,offline=auth.IsOffline,interfaceScale=store.Config.InterfaceScale,multiClients=store.Config.MultiClients,multiClientCount=store.Config.MultiClientCount,geminiConfigured=crashAssistant.Configured,geminiModel=store.Config.GeminiModel,lastExits=game.LastExits,bedrockRunning=BedrockService.IsRunning(),launcherFullscreen=fullscreen,bedrockSkinFolder=store.Config.BedrockSkinFolder,networkAccount=friends.Account,friendsEndpoint=store.Config.FriendsEndpoint,shareGameActivity=store.Config.ShareGameActivity,hideOnlineStatus=store.Config.HideOnlineStatus,friendsSharingError=friends.LastSharingError,installedCommitName=File.Exists(Path.Combine(AppContext.BaseDirectory,"build-commit-name.txt"))?File.ReadAllText(Path.Combine(AppContext.BaseDirectory,"build-commit-name.txt")).Trim():"",installedCommit=SourceUpdater.InstalledCommit(),updateReport=File.Exists(Path.Combine(store.Root,"updates","last-apply.json"))?JsonNode.Parse(File.ReadAllText(Path.Combine(store.Root,"updates","last-apply.json"))):null,appearance=JsonNode.Parse(store.Config.AppearanceJson),instances=store.Config.Instances,versionAutoVanilla=store.Config.VersionAutoVanilla,systemSounds=store.Config.SystemSounds,instanceGroups=store.Config.InstanceGroups,instanceGroupStyle=store.Config.InstanceGroupStyle,defaults=store.Config.Defaults,profile=auth.Profile,hasAccount=auth.HasSavedAccount,curseForgeConfigured=Net.HasCurseForgeAccess(store),craftyConfigured=Net.HasCraftyAccess(store),running=game.Running.Keys,runningVersions=game.Activities.Where(x=>game.Running.ContainsKey(x.Key)).ToDictionary(x=>x.Key,x=>x.Value.Version),selection=new{edition=store.Config.SelectedEdition,bedrockId=store.Config.SelectedBedrock,bedrockLabel=store.Config.SelectedBedrockLabel,version=store.Config.SelectedVersion,instanceId=store.Config.SelectedInstance},views=new{versions=store.Config.VersionsView,instances=store.Config.InstancesView},skins=store.Config.Skins.Where(x=>x.Owner==auth.Profile.Str("id")).Select(x=>new{x.Id,x.Name,x.Variant,x.Added,image="https://skins.spectra.local/"+x.Id+".png"})};
  async Task<object?> Handle(string action,JsonNode d)
  {
   switch(action)
@@ -409,8 +411,9 @@ readonly DispatcherTimer socialPollTimer=new(){Interval=TimeSpan.FromSeconds(2.5
    case "playerAvatar":return await playerAvatars.Get(d.Str("minecraftId"),d.Str("name"),d.Str("skin"));
    case "skinTexture":
    {
-    var textureUri=new Uri(d.Str("url"));if(textureUri.Scheme!="https"||textureUri.Host!="textures.minecraft.net"&&textureUri.Host!="skinsystem.ely.by")throw new IOException("Неизвестный источник текстуры");
-    using(var response=await Net.Http.GetAsync(textureUri,HttpCompletionOption.ResponseHeadersRead))
+    if(!Uri.TryCreate(d.Str("url"),UriKind.Absolute,out var textureUri)||textureUri.Scheme!="https"||!string.IsNullOrEmpty(textureUri.UserInfo)||textureUri.Host!="textures.minecraft.net"&&textureUri.Host!="skinsystem.ely.by")throw new IOException("Неизвестный источник текстуры");
+    using var safeHttp=SecurityGuard.CreateSafePublicHttpClient(TimeSpan.FromSeconds(12));
+    using(var response=await safeHttp.GetAsync(textureUri,HttpCompletionOption.ResponseHeadersRead))
     {
      response.EnsureSuccessStatusCode();await using var input=await response.Content.ReadAsStreamAsync();using var output=new MemoryStream();var buffer=new byte[8192];int count;
      while((count=await input.ReadAsync(buffer))>0){if(output.Length+count>1024*1024)throw new IOException("Слишком большая текстура");output.Write(buffer,0,count);}
@@ -445,9 +448,10 @@ readonly DispatcherTimer socialPollTimer=new(){Interval=TimeSpan.FromSeconds(2.5
     var incoming=d.Deserialize<Instance>(Store.Json)??throw new IOException("Нет сборки");if(incoming.Name.Trim().Length is <1 or >80)throw new IOException("Название: от 1 до 80 символов");await game.Metadata(incoming.Version);Store.Validate(incoming.Settings);
     if(!new[]{"vanilla","fabric","forge","quilt","neoforge"}.Contains(incoming.Loader))throw new IOException("Неизвестный загрузчик");
     var current=store.Config.Instances.Find(x=>x.Id==incoming.Id);
-    if(current==null){incoming.CreatedAt=DateTime.UtcNow;incoming.Id=Guid.NewGuid().ToString("N");store.Config.Instances.Add(incoming);}
+    if(current==null){incoming.CreatedAt=DateTime.UtcNow;incoming.Id=Guid.NewGuid().ToString("N");incoming.CustomJar="";store.Config.Instances.Add(incoming);}
     else{
      incoming.CreatedAt=current.CreatedAt;
+     incoming.CustomJar=current.CustomJar;
      if(d["autoVanilla"]==null)incoming.AutoVanilla=current.AutoVanilla;
      if(d["group"]==null)incoming.Group=current.Group;
      if(incoming.ContentSources.Count==0&&current.ContentSources.Count>0)incoming.ContentSources=current.ContentSources;
@@ -657,7 +661,7 @@ readonly DispatcherTimer socialPollTimer=new(){Interval=TimeSpan.FromSeconds(2.5
    case "projectDetails":return await catalog.Details(d.Str("source"),d.Str("projectId"),d.Str("kind"),d.Str("instanceId"));
    case "openLink":
    {
-    if(!Uri.TryCreate(d.Str("url"),UriKind.Absolute,out var projectLink)||projectLink.Scheme!="https"||!string.IsNullOrEmpty(projectLink.UserInfo))throw new IOException("Разрешены только HTTPS-ссылки");Process.Start(new ProcessStartInfo(projectLink.AbsoluteUri){UseShellExecute=true});return null;
+    if(!Uri.TryCreate(d.Str("url"),UriKind.Absolute,out var projectLink)||projectLink.Scheme!="https"||!string.IsNullOrEmpty(projectLink.UserInfo)||projectLink.IsLoopback||!await SecurityGuard.IsSafePublicUriAsync(projectLink))throw new IOException("Разрешены только публичные HTTPS-ссылки");Process.Start(new ProcessStartInfo(projectLink.AbsoluteUri){UseShellExecute=true});return null;
    }
    case "search":
    {
@@ -751,7 +755,7 @@ readonly DispatcherTimer socialPollTimer=new(){Interval=TimeSpan.FromSeconds(2.5
    }
    case "crafty":
    {
-    if(string.IsNullOrWhiteSpace(store.Config.CraftyKey))throw new IOException("Укажите Crafty API-токен в настройках");using(var req=new HttpRequestMessage(HttpMethod.Get,"https://api.crafty.gg/api/v2/players/"+Uri.EscapeDataString(d.Str("name")))){req.Headers.Authorization=new("Bearer",store.Config.CraftyKey);return await Net.Send(req);}
+    return await Net.CraftySendAsync(store,d.Str("name"));
    }
    case "external":
    {

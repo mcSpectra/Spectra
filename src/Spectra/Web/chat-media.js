@@ -1,18 +1,98 @@
 'use strict';
 window.SpectraChatMedia=(()=>{
  const embedCache=new Map();
- const gifHostPattern=/^https:\/\/(?:media\d*\.giphy\.com|i\.giphy\.com|media\.tenor\.com|c\.tenor\.com|media\.klipy\.com|static\.klipy\.com)\//i;
+ const gifHostPattern=/^https:\/\/(?:media\d*\.giphy\.com|i\.giphy\.com|media\.tenor\.com|c\.tenor\.com|media\.klipy\.com|static\.klipy\.com|cdn\.klipy\.com)\//i;
+ const trustedGifHosts=['klipy.com','tenor.com','giphy.com'];
+ const trustedEmbedHosts=['youtube.com','youtu.be','klipy.com','tenor.com','giphy.com','modrinth.com','curseforge.com','github.com','minecraft.net','steampowered.com','store.steampowered.com','twitch.tv','wikipedia.org'];
  const urlPattern=/https:\/\/[^\s<>"'`]+/gi;
  const klipyKeyStorage='spectra.klipy.key.v1';
+
+ function hostMatches(host,list){
+  const h=String(host||'').toLowerCase();
+  return list.some(d=>h===d||h.endsWith('.'+d));
+ }
 
  function isGifUrl(u){
   try{
    const parsed=new URL(u);
    if(parsed.protocol!=='https:')return false;
+   if(!hostMatches(parsed.hostname,trustedGifHosts))return false;
    if(/\.(?:gif|webp)(?:$|\?)/i.test(parsed.pathname+parsed.search))return true;
    if(gifHostPattern.test(u)&&!/\.mp4(?:$|\?)/i.test(parsed.pathname))return true;
    return false;
   }catch{return false;}
+ }
+
+ function isTrustedEmbedUrl(u){
+  try{
+   const parsed=new URL(u);
+   return parsed.protocol==='https:'&&hostMatches(parsed.hostname,trustedEmbedHosts);
+  }catch{return false;}
+ }
+
+ async function openSafeLink(url){
+  let parsed;
+  try{parsed=new URL(url);}catch{return;}
+  if(parsed.protocol!=='https:')return;
+  if(hostMatches(parsed.hostname,trustedEmbedHosts)){
+   await api('openLink',{url:parsed.href});
+   return;
+  }
+  const confirmed=await new Promise(resolve=>{
+   const prev=$('#externalLinkConfirm');
+   prev?.remove();
+   const box=document.createElement('dialog');
+   box.id='externalLinkConfirm';
+   box.className='glass';
+   box.innerHTML=`<div style="padding:18px;max-width:440px"><h3 style="margin:0 0 8px">Внешняя ссылка</h3><p style="margin:0 0 8px">Открыть сайт <strong data-no-i18n>${esc(parsed.hostname)}</strong> в браузере?</p><p class="muted" style="word-break:break-all;font-size:12px;margin:0 0 10px" data-no-i18n>${esc(parsed.href)}</p><p class="muted" style="font-size:12px;margin:0 0 14px">Не открывайте и не скачивайте файлы с незнакомых сайтов.</p><div class="form-actions"><button type="button" id="extLinkNo">Отмена</button><button type="button" id="extLinkYes" class="primary">Открыть</button></div></div>`;
+   document.body.append(box);
+   let ok=false;
+   box.querySelector('#extLinkNo').onclick=()=>box.close();
+   box.querySelector('#extLinkYes').onclick=()=>{ok=true;box.close();};
+   box.addEventListener('close',()=>{box.remove();resolve(ok);},{once:true});
+   box.showModal();
+  });
+  if(confirmed)await api('openLink',{url:parsed.href});
+ }
+
+ function linkifyParagraph(p){
+  const walker=document.createTreeWalker(p,NodeFilter.SHOW_TEXT);
+  const nodes=[];
+  let node;
+  while((node=walker.nextNode())){
+   if(node.parentElement?.closest('a,code'))continue;
+   if(urlPattern.test(node.nodeValue||''))nodes.push(node);
+   urlPattern.lastIndex=0;
+  }
+  for(const textNode of nodes){
+   const value=textNode.nodeValue||'';
+   const frag=document.createDocumentFragment();
+   let last=0;
+   urlPattern.lastIndex=0;
+   let m;
+   while((m=urlPattern.exec(value))){
+    if(m.index>last)frag.append(document.createTextNode(value.slice(last,m.index)));
+    const raw=m[0];
+    const clean=raw.replace(/[.,!?;:)\]]+$/,'');
+    const tail=raw.slice(clean.length);
+    let valid=false;
+    try{valid=new URL(clean).protocol==='https:';}catch{}
+    if(valid){
+     const a=document.createElement('a');
+     a.href='#';
+     a.className='chat-link';
+     a.dataset.chatUrl=clean;
+     a.textContent=clean;
+     frag.append(a);
+     if(tail)frag.append(document.createTextNode(tail));
+    }else{
+     frag.append(document.createTextNode(raw));
+    }
+    last=m.index+raw.length;
+   }
+   if(last<value.length)frag.append(document.createTextNode(value.slice(last)));
+   textNode.replaceWith(frag);
+  }
  }
 
  function extractUrls(text){
@@ -32,12 +112,8 @@ window.SpectraChatMedia=(()=>{
    article.dataset.mediaDecorated='1';
    if(!urls.length)continue;
 
-   // Make URLs clickable inside paragraph
-   p.innerHTML=p.innerHTML.replace(urlPattern,match=>{
-    const clean=match.replace(/[.,!?;:)\]]+$/,'');
-    const tail=match.slice(clean.length);
-    return `<a href="#" class="chat-link" data-chat-url="${esc(clean)}">${esc(clean)}</a>${esc(tail)}`;
-   });
+   // Make URLs clickable safely via text-node traversal (no innerHTML mutation)
+   linkifyParagraph(p);
 
    const mediaWrap=document.createElement('div');
    mediaWrap.className='chat-media-attachments';
@@ -55,21 +131,36 @@ window.SpectraChatMedia=(()=>{
     const card=document.createElement('div');
     card.className='chat-gif-card';
     card.innerHTML=`<img class="chat-gif-img" src="${esc(g)}" alt="GIF" loading="lazy" referrerpolicy="no-referrer"><span class="chat-gif-badge">GIF</span>`;
-    card.onclick=()=>run(()=>api('openLink',{url:g}));
+    card.onclick=()=>run(()=>openSafeLink(g));
     mediaWrap.append(card);
    }
 
    if(hasMedia)article.append(mediaWrap);
 
    for(const u of embedUrls){
-    loadEmbed(u,article,mediaWrap);
+    if(isTrustedEmbedUrl(u)){
+     loadEmbed(u,article,mediaWrap);
+    }else{
+     let hostName='';
+     try{hostName=new URL(u).hostname;}catch{}
+     if(hostName){
+      if(!mediaWrap.isConnected)article.append(mediaWrap);
+      const stub=document.createElement('button');
+      stub.type='button';
+      stub.className='chat-embed-stub';
+      stub.style.cssText='display:inline-flex;align-items:center;gap:6px;margin-top:4px;font-size:12px;padding:4px 9px;opacity:.85';
+      stub.textContent='Показать предпросмотр · '+hostName;
+      stub.onclick=()=>{stub.remove();loadEmbed(u,article,mediaWrap);};
+      mediaWrap.append(stub);
+     }
+    }
    }
   }
 
   host.querySelectorAll('.chat-link').forEach(a=>{
    if(a.dataset.bound)return;
    a.dataset.bound='1';
-   a.onclick=e=>{e.preventDefault();run(()=>api('openLink',{url:a.dataset.chatUrl}));};
+   a.onclick=e=>{e.preventDefault();run(()=>openSafeLink(a.dataset.chatUrl));};
   });
  }
 
@@ -92,7 +183,7 @@ window.SpectraChatMedia=(()=>{
     card.className='chat-gif-card';
     card.dataset.embedUrl=url;
     card.innerHTML=`<img class="chat-gif-img" src="${esc(data.image)}" alt="GIF" loading="lazy" referrerpolicy="no-referrer"><span class="chat-gif-badge">GIF</span>`;
-    card.onclick=()=>run(()=>api('openLink',{url:data.url||url}));
+    card.onclick=()=>run(()=>openSafeLink(data.url||url));
     mediaWrap.append(card);
     const list=article.closest('.chat-messages');
     if(list&&list.scrollHeight-list.scrollTop-list.clientHeight<160)list.scrollTop=list.scrollHeight;
@@ -111,7 +202,7 @@ window.SpectraChatMedia=(()=>{
     ${data.description?`<div class="chat-embed-desc" data-no-i18n>${esc(data.description)}</div>`:''}
     ${data.image?`<div class="chat-embed-thumb"><img src="${esc(data.image)}" alt="" loading="lazy" referrerpolicy="no-referrer">${data.kind==='youtube'?'<span class="chat-embed-play">▶</span>':''}</div>`:''}
    </div>`;
-   card.onclick=e=>{e.preventDefault();run(()=>api('openLink',{url:data.url||url}));};
+   card.onclick=e=>{e.preventDefault();run(()=>openSafeLink(data.url||url));};
    mediaWrap.append(card);
    const list=article.closest('.chat-messages');
    if(list&&list.scrollHeight-list.scrollTop-list.clientHeight<160)list.scrollTop=list.scrollHeight;
@@ -220,5 +311,5 @@ window.SpectraChatMedia=(()=>{
   document.addEventListener('pointerdown',closeOnOutside);
  }
 
- return{decorate,mount,isGifUrl};
+ return{decorate,mount,isGifUrl,openSafeLink};
 })();

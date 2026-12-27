@@ -11,6 +11,35 @@ public static class Net
  static Net() { Http.DefaultRequestHeaders.UserAgent.ParseAdd("Spectra/0.28.1 (+https://github.com/MineShprot1/Spectra)"); }
  public static async Task<JsonNode> Get(string url) => JsonNode.Parse(await Http.GetStringAsync(url)) ?? throw new IOException("Пустой ответ сервера");
  public static async Task<JsonNode> Send(HttpRequestMessage req) { using var r=await Http.SendAsync(req); var body=await r.Content.ReadAsStringAsync(); if(!r.IsSuccessStatusCode) throw new IOException($"Сервис вернул {(int)r.StatusCode}. Проверьте права аккаунта и настройки API."); return JsonNode.Parse(string.IsNullOrEmpty(body)?"{}":body)!; }
+ public static bool HasCurseForgeAccess(Store store)=>!string.IsNullOrWhiteSpace(store.Config.CurseForgeKey)||!string.IsNullOrWhiteSpace(store.Config.FriendsEndpoint);
+ public static bool HasCraftyAccess(Store store)=>!string.IsNullOrWhiteSpace(store.Config.CraftyKey)||!string.IsNullOrWhiteSpace(store.Config.FriendsEndpoint);
+ public static async Task<JsonNode> CurseSendAsync(Store store,HttpMethod method,string url,HttpContent? content=null)
+ {
+  if(!string.IsNullOrWhiteSpace(store.Config.CurseForgeKey))
+  {
+   using var req=new HttpRequestMessage(method,url){Content=content};
+   req.Headers.Add("x-api-key",store.Config.CurseForgeKey);
+   return await Send(req);
+  }
+  var endpoint=store.Config.FriendsEndpoint?.Trim().TrimEnd('/')??"";
+  if(string.IsNullOrWhiteSpace(endpoint)||!Uri.TryCreate(url,UriKind.Absolute,out var target))throw new IOException("Для CurseForge требуется API-ключ или сервер Spectra");
+  var proxyUrl=endpoint+"/proxy/curseforge?path="+Uri.EscapeDataString(target.PathAndQuery);
+  using var proxyReq=new HttpRequestMessage(method,proxyUrl){Content=content};
+  return await Send(proxyReq);
+ }
+ public static async Task<JsonNode> CraftySendAsync(Store store,string playerName)
+ {
+  if(!string.IsNullOrWhiteSpace(store.Config.CraftyKey))
+  {
+   using var req=new HttpRequestMessage(HttpMethod.Get,"https://api.crafty.gg/api/v2/players/"+Uri.EscapeDataString(playerName));
+   req.Headers.Authorization=new("Bearer",store.Config.CraftyKey);
+   return await Send(req);
+  }
+  var endpoint=store.Config.FriendsEndpoint?.Trim().TrimEnd('/')??"";
+  if(string.IsNullOrWhiteSpace(endpoint))throw new IOException("Укажите Crafty API-токен в настройках");
+  using var proxyReq=new HttpRequestMessage(HttpMethod.Get,endpoint+"/proxy/crafty?name="+Uri.EscapeDataString(playerName));
+  return await Send(proxyReq);
+ }
  public static async Task Download(string url,string dest,string? hash=null,string algorithm="SHA1",long? maxBytes=null)
  {
   if(!Uri.TryCreate(url,UriKind.Absolute,out var uri)||uri.Scheme!="https") throw new IOException("Разрешены только HTTPS загрузки");
@@ -21,7 +50,9 @@ public static class Net
   Directory.CreateDirectory(Path.GetDirectoryName(dest)!);
   if(File.Exists(dest)&&hash!=null&&await Hash(dest,algorithm)==hash.ToLowerInvariant()) return;
   var tmp=dest+"."+Guid.NewGuid().ToString("N")+".part";
-  try { using var response=await request(); response.EnsureSuccessStatusCode(); await using(var f=File.Create(tmp))
+  try { using var response=await request(); response.EnsureSuccessStatusCode();
+   if(response.RequestMessage?.RequestUri is { } finalUri&&finalUri.Scheme!="https")throw new IOException("Заблокировано перенаправление на небезопасный HTTP");
+   await using(var f=File.Create(tmp))
   {
    await using var input=await response.Content.ReadAsStreamAsync();var buffer=new byte[81920];long done=0,last=0;var total=response.Content.Headers.ContentLength;
    if(maxBytes!=null&&total>maxBytes)throw new IOException("Файл превышает допустимый размер");

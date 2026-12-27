@@ -37,6 +37,9 @@ public sealed class FriendsService(Store store,Authentication auth,GameService g
  {
   if(string.IsNullOrWhiteSpace(value))return "";
   if(!Uri.TryCreate(value.Trim(),UriKind.Absolute,out var uri)||uri.Scheme!="https"||!string.IsNullOrEmpty(uri.UserInfo)||!string.IsNullOrEmpty(uri.Query)||!string.IsNullOrEmpty(uri.Fragment)||uri.AbsolutePath!="/"||uri.IsLoopback)throw new IOException("Укажите HTTPS-адрес своего сервера друзей без пути");
+  var host=uri.Host.ToLowerInvariant();
+  if(host is "localhost" or "0.0.0.0"||host.EndsWith(".local")||host.EndsWith(".internal")||host.EndsWith(".localhost"))throw new IOException("Укажите публичный HTTPS-адрес сервера друзей");
+  if(IPAddress.TryParse(host,out var ip)&&!SecurityGuard.IsPublicIp(ip))throw new IOException("Запрещён локальный или приватный IP для сервера друзей");
   return uri.GetLeftPart(UriPartial.Authority);
  }
  public void ShareLan(string address)

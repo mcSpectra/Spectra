@@ -134,7 +134,7 @@ async Task<string> ExtractPackage(string appx,string name,string version)
   try{await Task.Run(()=>{
    Directory.CreateDirectory(staging);using(var archive=ZipFile.OpenRead(appx)){
     if(archive.Entries.Count>200000)throw new IOException("Слишком много файлов в пакете Bedrock");long bytes=0;
-    foreach(var entry in archive.Entries){if(entry.FullName.Contains('\\')||((entry.ExternalAttributes>>16)&0xF000)==0xA000)throw new IOException("Недопустимый путь в пакете Bedrock");var destination=Store.SafePath(staging,entry.FullName);bytes=checked(bytes+entry.Length);if(bytes>16L*1024*1024*1024)throw new IOException("Пакет Bedrock слишком большой");if(entry.FullName.EndsWith('/')){Directory.CreateDirectory(destination);continue;}Directory.CreateDirectory(Path.GetDirectoryName(destination)!);entry.ExtractToFile(destination);}
+    foreach(var entry in archive.Entries){if(entry.FullName.Contains('\\')||SecurityGuard.IsSymlink(entry))throw new IOException("Недопустимый путь в пакете Bedrock");var destination=Store.SafePath(staging,entry.FullName);if(entry.FullName.EndsWith('/')){Directory.CreateDirectory(destination);continue;}bytes=SecurityGuard.ExtractEntrySafe(entry,destination,bytes,16L*1024*1024*1024,4L*1024*1024*1024,blockExecutables:false);}
    }
    foreach(var file in new[]{"AppxSignature.p7x","AppxBlockMap.xml","[Content_Types].xml"})File.Delete(Path.Combine(staging,file));
    var meta=Path.Combine(staging,"AppxMetadata");if(Directory.Exists(meta))Directory.Delete(meta,true);

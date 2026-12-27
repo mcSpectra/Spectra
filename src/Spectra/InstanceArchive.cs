@@ -24,25 +24,25 @@ public sealed class InstanceArchive(Store store,GameService game,Action<object> 
    var entries=zip.Entries.Select(e=>(Entry:e,Name:Normalize(e.FullName))).ToArray();
    var packs=entries.Where(e=>e.Name=="mmc-pack.json"||e.Name.EndsWith("/mmc-pack.json")).ToArray();if(packs.Length!=1)throw new IOException("Нужен архив одной сборки Prism/MultiMC с mmc-pack.json");
    var prefix=packs[0].Name[..^"mmc-pack.json".Length];var cfgEntry=entries.SingleOrDefault(e=>e.Name==prefix+"instance.cfg").Entry??throw new IOException("Нет instance.cfg");
-   if(packs[0].Entry.Length>1024*1024||cfgEntry.Length>1024*1024)throw new IOException("Слишком большие метаданные");
-   using var reader=new StreamReader(packs[0].Entry.Open());var pack=JsonNode.Parse(await reader.ReadToEndAsync())??throw new IOException("Неверный mmc-pack.json");
+   var packText=await SecurityGuard.ReadEntryTextSafeAsync(packs[0].Entry,1024*1024);
+   var pack=JsonNode.Parse(packText)??throw new IOException("Неверный mmc-pack.json");
    var components=pack["components"]?.AsArray()??throw new IOException("Нет списка компонентов");
    var mc=components.SingleOrDefault(c=>c.Str("uid")=="net.minecraft").Str("version");if(string.IsNullOrEmpty(mc))throw new IOException("Нет версии Minecraft");
    foreach(var c in components){var uid=c.Str("uid");if(!Loaders.ContainsKey(uid)&&uid is not ("net.minecraft" or "org.lwjgl" or "org.lwjgl3" or "net.fabricmc.intermediary" or "org.quiltmc.hashed" or "net.minecraft.java"))throw new IOException("Компонент пока не поддерживается Spectra: "+uid);}
    if(entries.Any(e=>e.Name.StartsWith(prefix+"patches/")&&!e.Name.EndsWith('/')))throw new IOException("Сборки с пользовательскими patches пока не поддерживаются");
    var loaders=components.Where(c=>Loaders.ContainsKey(c.Str("uid"))).ToArray();if(loaders.Length>1)throw new IOException("Несколько загрузчиков в одной сборке");
-   await game.Metadata(mc);using var cfgReader=new StreamReader(cfgEntry.Open());var cfg=ReadCfg(await cfgReader.ReadToEndAsync());
+   await game.Metadata(mc);var cfg=ReadCfg(await SecurityGuard.ReadEntryTextSafeAsync(cfgEntry,1024*1024));
    var settings=store.Config.Defaults with {};if(cfg.GetValueOrDefault("OverrideMemory")=="true"){if(int.TryParse(cfg.GetValueOrDefault("MinMemAlloc"),out var min))settings.MinRam=min;if(int.TryParse(cfg.GetValueOrDefault("MaxMemAlloc"),out var max))settings.MaxRam=max;}Store.Validate(settings);
    instance=new Instance{CreatedAt=DateTime.UtcNow,Name=cfg.GetValueOrDefault("name",Path.GetFileNameWithoutExtension(path)),Version=mc,Settings=settings};if(loaders.Length==1){instance.Loader=Loaders[loaders[0].Str("uid")];instance.LoaderVersion=loaders[0].Str("version");if(instance.Loader=="forge"&&instance.LoaderVersion.StartsWith(mc+"-"))instance.LoaderVersion=instance.LoaderVersion[(mc.Length+1)..];}
    var root=store.Folder(instance);long total=0;var names=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
    foreach(var e in entries)
    {
     if(e.Name.EndsWith('/'))continue;var relative=e.Name.StartsWith(prefix+".minecraft/")?e.Name[(prefix.Length+11)..]:e.Name.StartsWith(prefix+"minecraft/")?e.Name[(prefix.Length+10)..]:null;
-    if(relative==null)continue;if(!names.Add(relative))throw new IOException("Повторяющийся путь в архиве");total+=e.Entry.Length;if(total>8L*1024*1024*1024)throw new IOException("Распакованная сборка больше 8 ГиБ");
-    if(((e.Entry.ExternalAttributes>>16)&0xF000)==0xA000)throw new IOException("Ссылки в архиве не поддерживаются");
-    var dest=Store.SafePath(root,relative);Directory.CreateDirectory(Path.GetDirectoryName(dest)!);await using var source=e.Entry.Open();await using var output=File.Create(dest);await source.CopyToAsync(output);
+    if(relative==null)continue;if(!names.Add(relative))throw new IOException("Повторяющийся путь в архиве");
+    var dest=Store.SafePath(root,relative);
+    total=await SecurityGuard.ExtractEntrySafeAsync(e.Entry,dest,total,8L*1024*1024*1024,512L*1024*1024,blockExecutables:true);
    }
-   var iconKey=cfg.GetValueOrDefault("iconKey","");var icon=entries.FirstOrDefault(e=>e.Name==prefix+iconKey+".png");if(icon.Entry!=null&&icon.Entry.Length<=1024*1024&&((icon.Entry.ExternalAttributes>>16)&0xF000)!=0xA000){var dest=Path.Combine(Path.GetDirectoryName(root)!,"icon.png");icon.Entry.ExtractToFile(dest,true);instance.Icon="https://data.spectra.local/instances/"+instance.Id+"/icon.png";}
+   var iconKey=cfg.GetValueOrDefault("iconKey","");var icon=entries.FirstOrDefault(e=>e.Name==prefix+iconKey+".png");if(icon.Entry!=null&&!SecurityGuard.IsSymlink(icon.Entry)){var dest=Path.Combine(Path.GetDirectoryName(root)!,"icon.png");await SecurityGuard.ExtractEntrySafeAsync(icon.Entry,dest,0,1024*1024,1024*1024,blockExecutables:false);instance.Icon="https://data.spectra.local/instances/"+instance.Id+"/icon.png";}
    store.Config.Instances.Add(instance);try{store.Save();}catch{store.Config.Instances.Remove(instance);throw;}if(double.TryParse(cfg.GetValueOrDefault("totalTimePlayed"),System.Globalization.NumberStyles.Float,System.Globalization.CultureInfo.InvariantCulture,out var played)){var identity=mc+"\n"+cfg.GetValueOrDefault("name","")+"\n"+cfg.GetValueOrDefault("lastLaunchTime","")+"\n"+played.ToString(System.Globalization.CultureInfo.InvariantCulture);var fingerprint=Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(Encoding.UTF8.GetBytes(identity)));game.Playtime.Import(instance.Id,instance.Name,instance.Version,played,fingerprint);}
    emit(new{type="progress",message="Сборка импортирована",percent=100});return instance;
   }

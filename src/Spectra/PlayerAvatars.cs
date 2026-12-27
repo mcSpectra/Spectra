@@ -38,10 +38,11 @@ public sealed class PlayerAvatars(Func<string,Task<byte[]>>? fetch=null)
    return Crop(await fetch(skin));
   }catch(Exception e) when(e is IOException or HttpRequestException or TaskCanceledException or System.Text.Json.JsonException or FormatException or ArgumentException or InvalidOperationException or NotSupportedException){return "";}
  }
+ static readonly HttpClient SafeAvatarHttp=SecurityGuard.CreateSafePublicHttpClient(TimeSpan.FromSeconds(12));
  static async Task<byte[]> Download(string url)
  {
   using var timeout=new CancellationTokenSource(TimeSpan.FromSeconds(12));
-  using var response=await Net.Http.GetAsync(url,HttpCompletionOption.ResponseHeadersRead,timeout.Token);response.EnsureSuccessStatusCode();
+  using var response=await SafeAvatarHttp.GetAsync(url,HttpCompletionOption.ResponseHeadersRead,timeout.Token);response.EnsureSuccessStatusCode();
   await using var input=await response.Content.ReadAsStreamAsync(timeout.Token);using var output=new MemoryStream();var buffer=new byte[8192];int count;
   while((count=await input.ReadAsync(buffer,timeout.Token))>0){if(output.Length+count>1024*1024)throw new IOException("Avatar texture too large");output.Write(buffer,0,count);}return output.ToArray();
  }

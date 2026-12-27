@@ -17,7 +17,7 @@ public sealed partial class CatalogService
  public static List<PackEntry> ReadPackContents(ZipArchive zip,string source)
  {
   if(zip.Entries.Count>50000)throw new IOException("Архив содержит слишком много файлов");
-  var entry=zip.GetEntry(source=="modrinth"?"modrinth.index.json":"manifest.json")??throw new IOException("В модпаке нет манифеста");if(entry.Length>8*1024*1024)throw new IOException("Манифест модпака слишком большой");using var reader=new StreamReader(entry.Open());var manifest=JsonNode.Parse(reader.ReadToEnd())??throw new IOException("Пустой манифест");var items=new List<PackEntry>();
+  var entry=zip.GetEntry(source=="modrinth"?"modrinth.index.json":"manifest.json")??throw new IOException("В модпаке нет манифеста");var manifest=JsonNode.Parse(SecurityGuard.ReadEntryTextSafe(entry,8*1024*1024))??throw new IOException("Пустой манифест");var items=new List<PackEntry>();
   var files=manifest["files"] as JsonArray??throw new IOException("Манифест не содержит список файлов");if(files.Count>10000)throw new IOException("Слишком много дополнений");
   foreach(var file in files){if(source=="modrinth"){
     var original=file.Str("path");if(!PackPath(original)||file?["env"].Str("client")=="unsupported")continue;var path=ContentPath(original);var kind=PackKind(path);if(path=="")continue;items.Add(new(kind,Path.GetFileName(path),path,"","","modrinth","",path==original?file?["hashes"].Str("sha512")??"":"",Optional:file?["env"].Str("client")=="optional"));
@@ -26,7 +26,7 @@ public sealed partial class CatalogService
   foreach(var prefix in overrides){if(prefix=="/"||!PackPath(prefix.TrimEnd('/')))continue;foreach(var file in zip.Entries.Where(e=>e.FullName.StartsWith(prefix,StringComparison.Ordinal)&&!e.FullName.EndsWith('/'))){var original=file.FullName[prefix.Length..];if(!PackPath(original))continue;var path=ContentPath(original);var kind=PackKind(path);if(path==""||kind=="")continue;items.RemoveAll(i=>i.File.Equals(path,StringComparison.OrdinalIgnoreCase));items.Add(new(kind,Path.GetFileName(path),path,"","","","",Origin:"override"));}}
   return items.DistinctBy(i=>i.File.Length>0?i.File:i.ProjectId+":"+i.FileId,StringComparer.OrdinalIgnoreCase).ToList();
  }
- async Task<JsonNode> PostMetadata(string url,object data,bool curse=false){using var request=new HttpRequestMessage(HttpMethod.Post,url){Content=JsonContent.Create(data)};if(curse)request.Headers.Add("x-api-key",store.Config.CurseForgeKey);return await Net.Send(request);}
+ async Task<JsonNode> PostMetadata(string url,object data,bool curse=false){var content=JsonContent.Create(data);if(curse)return await Net.CurseSendAsync(store,HttpMethod.Post,url,content);using var request=new HttpRequestMessage(HttpMethod.Post,url){Content=content};return await Net.Send(request);}
  async Task DescribeModrinth(List<PackEntry> items,List<string> warnings)
  {
   var byHash=new Dictionary<string,JsonNode>();foreach(var hashes in items.Where(i=>Regex.IsMatch(i.Hash,@"\A[a-fA-F0-9]{128}\z")).Select(i=>i.Hash).Distinct().Chunk(100)){

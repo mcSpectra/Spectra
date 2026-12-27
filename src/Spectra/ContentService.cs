@@ -142,9 +142,9 @@ public sealed class ContentService(Store store,GameService game,Authentication a
    var levels=zip.Entries.Where(e=>e.FullName=="level.dat"||e.FullName.EndsWith("/level.dat",StringComparison.Ordinal)).ToArray();if(levels.Length!=1)throw new IOException("Архив должен содержать один мир с level.dat");
    var prefix=levels[0].FullName[..^9];long total=0;
    foreach(var entry in zip.Entries){if(!entry.FullName.StartsWith(prefix,StringComparison.Ordinal))continue;var relative=entry.FullName[prefix.Length..];if(relative==""||entry.FullName.EndsWith('/'))continue;
-    if(relative.Contains('\\')||relative.Contains(':')||((entry.ExternalAttributes>>16)&0xF000)==0xA000)throw new IOException("Недопустимый файл в карте");
-    total=checked(total+entry.Length);if(total>4L*1024*1024*1024)throw new IOException("Карта больше 4 ГиБ");
-    var path=Store.SafePath(staging,relative);Directory.CreateDirectory(Path.GetDirectoryName(path)!);await using var input=entry.Open();await using var output=File.Create(path);await input.CopyToAsync(output);
+    if(relative.Contains('\\')||relative.Contains(':')||SecurityGuard.IsSymlink(entry))throw new IOException("Недопустимый файл в карте");
+    var path=Store.SafePath(staging,relative);
+    total=await SecurityGuard.ExtractEntrySafeAsync(entry,path,total,4L*1024*1024*1024,512L*1024*1024,blockExecutables:true);
    }
    Directory.Move(staging,destination);return new{cancelled=false,message="Карта установлена: "+instance.Name};
   }finally{if(Directory.Exists(staging))Directory.Delete(staging,true);}

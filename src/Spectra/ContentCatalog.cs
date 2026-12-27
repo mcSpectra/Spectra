@@ -9,8 +9,8 @@ public sealed class ContentCatalog(Store store)
  public record Item(string Id,string Title,string Description,string Icon,string Url);
  async Task<JsonNode> Curse(string path)
  {
-  if(string.IsNullOrWhiteSpace(store.Config.CurseForgeKey))throw new IOException("Для CurseForge требуется действующий API-ключ");
-  using var request=new HttpRequestMessage(HttpMethod.Get,"https://api.curseforge.com/v1/"+path);request.Headers.Add("x-api-key",store.Config.CurseForgeKey);return await Net.Send(request);
+  if(!Net.HasCurseForgeAccess(store))throw new IOException("Для CurseForge требуется действующий API-ключ");
+  return await Net.CurseSendAsync(store,HttpMethod.Get,"https://api.curseforge.com/v1/"+path);
  }
  async Task<(int Game,int Class)> CurseCategory(string edition,string kind)
  {

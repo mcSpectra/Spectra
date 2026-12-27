@@ -16,8 +16,10 @@ public sealed class OfflineSkinBridge
  readonly ConcurrentDictionary<string,JsonNode> profiles=new();
  readonly string secret=Guid.NewGuid().ToString("N");
  public string Url {get;}
+ readonly SemaphoreSlim connLimit=new(16,16);
  OfflineSkinBridge(){listener.Start();Url="http://127.0.0.1:"+((IPEndPoint)listener.LocalEndpoint).Port+"/"+secret+"/";_=Accept();}
- async Task Accept(){while(true){var client=await listener.AcceptTcpClientAsync();_=Serve(client);}}
+ async Task Accept(){while(true){var client=await listener.AcceptTcpClientAsync();if(!connLimit.Wait(0)){client.Dispose();continue;}_=ServeBounded(client);}}
+ async Task ServeBounded(TcpClient client){try{await Serve(client);}finally{connLimit.Release();}}
  async Task Serve(TcpClient client)
  {
   using(client){using var timeout=new CancellationTokenSource(TimeSpan.FromSeconds(8));try{
@@ -39,5 +41,32 @@ public sealed class OfflineSkinBridge
   var uuid=Authentication.OfflineUuid(name);var data=JsonSerializer.SerializeToUtf8Bytes(new{timestamp=DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(),profileId=uuid,profileName=name,textures});var value=Convert.ToBase64String(data);var signature=Convert.ToBase64String(signing.SignData(Encoding.ASCII.GetBytes(value),HashAlgorithmName.SHA1,RSASignaturePadding.Pkcs1));profiles[uuid]=new JsonObject{["id"]=uuid,["name"]=name,["properties"]=new JsonArray(new JsonObject{["name"]="textures",["value"]=value,["signature"]=signature})};
  }
  static readonly SemaphoreSlim agentGate=new(1,1);
- public static async Task<string> Agent(Store store){await agentGate.WaitAsync();try{var path=Path.Combine(store.Root,"tools","authlib-injector.jar");if(File.Exists(path))return path;var meta=await Net.Get("https://authlib-injector.yushi.moe/artifact/latest.json");var url=new Uri(meta.Str("download_url"));if(url.Scheme!="https"||url.Host!="authlib-injector.yushi.moe")throw new IOException("Неверный адрес authlib-injector");await Net.Download(url.ToString(),path,meta["checksums"].Str("sha256"),"SHA256",10*1024*1024);return path;}finally{agentGate.Release();}}
+ public static async Task<string> Agent(Store store)
+ {
+  await agentGate.WaitAsync();
+  try
+  {
+   var dir=Path.Combine(store.Root,"tools");Directory.CreateDirectory(dir);
+   var path=Path.Combine(dir,"authlib-injector.jar");
+   var hashFile=Path.Combine(dir,"authlib-injector.sha256.dat");
+   if(File.Exists(path)&&File.Exists(hashFile))
+   {
+    try
+    {
+     var expected=Encoding.UTF8.GetString(ProtectedData.Unprotect(File.ReadAllBytes(hashFile),null,DataProtectionScope.CurrentUser)).Trim();
+     if(expected.Length==64&&string.Equals(await Net.Hash(path,"SHA256"),expected,StringComparison.OrdinalIgnoreCase))return path;
+    }
+    catch{}
+   }
+   var meta=await Net.Get("https://authlib-injector.yushi.moe/artifact/latest.json");
+   var url=new Uri(meta.Str("download_url"));
+   var sha=meta["checksums"].Str("sha256").ToLowerInvariant();
+   if(url.Scheme!="https"||url.Host!="authlib-injector.yushi.moe"||sha.Length!=64||!sha.All(Uri.IsHexDigit))throw new IOException("Неверный адрес или хеш authlib-injector");
+   await Net.Download(url.ToString(),path,sha,"SHA256",10*1024*1024);
+   File.WriteAllBytes(hashFile+".tmp",ProtectedData.Protect(Encoding.UTF8.GetBytes(sha),null,DataProtectionScope.CurrentUser));
+   File.Move(hashFile+".tmp",hashFile,true);
+   return path;
+  }
+  finally{agentGate.Release();}
+ }
 }

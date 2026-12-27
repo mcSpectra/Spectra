@@ -64,6 +64,18 @@ window.SpectraP2pPack=(()=>{
 
  async function request(friend){
   if(!friend?.id)return;
+  const confirmed=await new Promise(resolve=>{
+   const box=document.createElement('dialog');
+   box.className='glass';
+   box.innerHTML=`<div style="padding:18px;max-width:440px"><h3 style="margin:0 0 8px">Запросить сборку у ${esc(friend.name||'друга')}?</h3><p style="margin:0 0 10px">Моды Minecraft — это исполняемый код. Запрашивайте и запускайте сборки только от друзей, которым полностью доверяете.</p><p class="muted" style="font-size:12px;margin:0 0 14px">При передаче по P2P участник также сможет увидеть ваш IP-адрес.</p><div class="form-actions"><button type="button" id="p2pReqNo">Отмена</button><button type="button" id="p2pReqYes" class="primary">Запросить</button></div></div>`;
+   document.body.append(box);
+   let ok=false;
+   box.querySelector('#p2pReqNo').onclick=()=>box.close();
+   box.querySelector('#p2pReqYes').onclick=()=>{ok=true;box.close();};
+   box.addEventListener('close',()=>{box.remove();resolve(ok);},{once:true});
+   box.showModal();
+  });
+  if(!confirmed)return;
   const reqId=crypto.randomUUID().replaceAll('-','');
   const packName=friend.presence?.pack||friend.presence?.version||'';
   active.set(reqId,{
@@ -220,10 +232,11 @@ window.SpectraP2pPack=(()=>{
     sendP2p(senderId,{op:'decline',reqId,reason:'Игрок отключил запросы сборок в настройках'}).catch(()=>{});
     return;
    }
-   if(incoming.has(reqId))return;
+   if(!/^[a-f0-9]{16,64}$/i.test(reqId))return;
+   if(incoming.has(reqId)||incoming.size>=10||[...incoming.values()].some(r=>r.senderId===senderId))return;
    const runningId=(state.running||[]).find(k=>k!=='vanilla');
    const inst=runningId?state.instances?.find(i=>i.id===runningId):null;
-   incoming.set(reqId,{senderId,senderName,packName:inst?.name||p.packName||''});
+   incoming.set(reqId,{senderId,senderName,packName:String(inst?.name||p.packName||'').slice(0,80)});
    renderBanners();
    return {notify:true,title:'Запрос сборки · '+senderName,text:senderName+' хочет запросить вашу сборку'+(inst?.name?' «'+inst.name+'»':'')};
   }
@@ -251,19 +264,22 @@ window.SpectraP2pPack=(()=>{
 
   if(p.op==='ice'&&p.candidate){
    if(p.attempt&&tx.attempt&&p.attempt!==tx.attempt)return;
+   if(typeof p.candidate.candidate!=='string'||p.candidate.candidate.length>4096)return;
    if(tx.pc?.remoteDescription)await tx.pc.addIceCandidate(p.candidate).catch(()=>{});
-   else tx.remoteIce.push(p.candidate);
+   else if(tx.remoteIce.length<128)tx.remoteIce.push(p.candidate);
    return;
   }
 
   if(p.op==='answer'&&tx.role==='host'&&tx.pc){
    if(p.attempt&&tx.attempt&&p.attempt!==tx.attempt)return;
+   if(!p.description||p.description.type!=='answer'||typeof p.description.sdp!=='string'||p.description.sdp.length>48000)return;
    await tx.pc.setRemoteDescription(p.description).catch(()=>{});
    for(const c of tx.remoteIce.splice(0))await tx.pc.addIceCandidate(c).catch(()=>{});
    return;
   }
 
   if(p.op==='offer'&&tx.role==='client'){
+   if(!p.description||p.description.type!=='offer'||typeof p.description.sdp!=='string'||p.description.sdp.length>48000)return;
    clearTimeout(tx.connectTimer);clearTimeout(tx.retryTimer);
    try{tx.dc?.close();}catch{}
    try{tx.pc?.close();}catch{}
@@ -297,10 +313,11 @@ window.SpectraP2pPack=(()=>{
       if(!active.has(reqId)||tx.dc!==dc)return;
       const d=JSON.parse(msg.data);
       if(d.op==='meta'){
+       if(!/^[a-f0-9]{16,64}$/i.test(d.transferId||'')||!/^[a-f0-9]{64}$/i.test(d.sha256||''))throw Error('Неверные метаданные передачи');
        tx.transferId=d.transferId;
-       tx.totalBytes=d.totalBytes||0;
-       tx.status='Скачивание сборки «'+(d.instanceName||'')+'»…';
-       await api('p2pPack',{operation:'beginReceive',transferId:d.transferId,sha256:d.sha256||''});
+       tx.totalBytes=Math.max(0,Number(d.totalBytes)||0);
+       tx.status='Скачивание сборки «'+String(d.instanceName||'').slice(0,80)+'»…';
+       await api('p2pPack',{operation:'beginReceive',transferId:d.transferId,sha256:d.sha256});
        renderBanners();
       }else if(d.op==='chunk'&&tx.transferId){
        const r=await api('p2pPack',{operation:'writeChunk',transferId:tx.transferId,data:d.data});

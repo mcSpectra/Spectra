@@ -118,13 +118,34 @@ public static class InstanceTools
   var exe=Environment.ProcessPath??Path.Combine(AppContext.BaseDirectory,"Spectra.exe");
   var args=$"--launch-instance \"{inst.Id}\"";
   var accountId=d.Str("accountId").Trim();
-  if(accountId!="")args+=$" --account \"{accountId}\"";
+  if(accountId!="")
+  {
+   if(accountId.Length>64||!accountId.All(c=>char.IsLetterOrDigit(c)||c is '-' or '_'))
+    throw new IOException("Неверный идентификатор аккаунта");
+   args+=$" --account \"{accountId}\"";
+  }
   var server=d.Str("server").Trim();
-  if(server!="")args+=$" --server \"{server.Replace("\"","")}\"";
-  var ps=$"$ws=New-Object -ComObject WScript.Shell;$s=$ws.CreateShortcut('{lnkPath.Replace("'","''")}');$s.TargetPath='{exe.Replace("'","''")}';$s.Arguments='{args.Replace("'","''")}';$s.WorkingDirectory='{AppContext.BaseDirectory.TrimEnd('\\').Replace("'","''")}';$s.Description='Spectra — {inst.Name.Replace("'","''")}';$s.Save()";
-  using var p=Process.Start(new ProcessStartInfo("powershell.exe"){UseShellExecute=false,CreateNoWindow=true,RedirectStandardError=true,ArgumentList={"-NoProfile","-NonInteractive","-Command",ps}})??throw new IOException("Не удалось создать ярлык");
-  var err=p.StandardError.ReadToEnd();p.WaitForExit();
-  if(p.ExitCode!=0)throw new IOException("Ошибка создания ярлыка: "+err.Trim());
+  if(server!="")
+  {
+   if(server.Length>255||!System.Text.RegularExpressions.Regex.IsMatch(server,@"^[a-zA-Z0-9.\-\[\]:_]+$"))
+    throw new IOException("Неверный адрес сервера");
+   args+=$" --server \"{server}\"";
+  }
+  var shellType=Type.GetTypeFromProgID("WScript.Shell")??throw new IOException("Не удалось инициализировать WScript.Shell");
+  dynamic shell=Activator.CreateInstance(shellType)??throw new IOException("Не удалось создать WScript.Shell");
+  try
+  {
+   dynamic shortcut=shell.CreateShortcut(lnkPath);
+   shortcut.TargetPath=exe;
+   shortcut.Arguments=args;
+   shortcut.WorkingDirectory=AppContext.BaseDirectory.TrimEnd('\\');
+   shortcut.Description="Spectra — "+new string(inst.Name.Where(c=>!char.IsControl(c)).ToArray());
+   shortcut.Save();
+  }
+  finally
+  {
+   try{System.Runtime.InteropServices.Marshal.FinalReleaseComObject(shell);}catch{}
+  }
   return lnkPath;
  }
 

@@ -21,6 +21,10 @@ public sealed class P2pPackTransfer(Store store,GameService game,InstanceArchive
 
  public async Task<object> PrepareExport(string requestedId)
  {
+  if(!store.Config.Preferences.AllowFriendPackRequests)
+   throw new IOException("Запросы сборок отключены в настройках");
+  if(exports.Count>=4)
+   throw new IOException("Слишком много активных отправок сборок");
   var id=requestedId;
   if(string.IsNullOrWhiteSpace(id))
    id=game.Running.Keys.FirstOrDefault(k=>k!="vanilla")??store.Config.SelectedInstance;
@@ -42,6 +46,8 @@ public sealed class P2pPackTransfer(Store store,GameService game,InstanceArchive
  {
   if(!exports.TryGetValue(transferId,out var session)||!File.Exists(session.Path))
    throw new IOException("Сессия передачи не найдена");
+  if(offset<0||offset>=session.TotalBytes)
+   throw new IOException("Некорректное смещение блока");
   var size=Math.Clamp(length,1024,24576);
   var buf=new byte[size];
   await using var fs=new FileStream(session.Path,FileMode.Open,FileAccess.Read,FileShare.Read);
@@ -63,10 +69,14 @@ public sealed class P2pPackTransfer(Store store,GameService game,InstanceArchive
  {
   if(string.IsNullOrWhiteSpace(transferId)||transferId.Length>64||!transferId.All(char.IsLetterOrDigit))
    throw new IOException("Неверный идентификатор передачи");
+  if(string.IsNullOrWhiteSpace(sha256)||sha256.Length!=64||!sha256.All(Uri.IsHexDigit))
+   throw new IOException("Отправитель не передал корректную контрольную сумму SHA-256");
+  if(receives.Count>=2&&!receives.ContainsKey(transferId))
+   throw new IOException("Уже идёт приём двух сборок");
   CancelReceive(transferId);
   var zipPath=Path.Combine(TempDir(),"recv-"+transferId+".zip");
   var fs=new FileStream(zipPath,FileMode.Create,FileAccess.Write,FileShare.None);
-  receives[transferId]=new ReceiveSession{Path=zipPath,ExpectedSha256=sha256??"",Stream=fs};
+  receives[transferId]=new ReceiveSession{Path=zipPath,ExpectedSha256=sha256.ToLowerInvariant(),Stream=fs};
   return new{ok=true};
  }
 
@@ -74,6 +84,8 @@ public sealed class P2pPackTransfer(Store store,GameService game,InstanceArchive
  {
   if(!receives.TryGetValue(transferId,out var session))
    throw new IOException("Сессия приёма не найдена");
+  if(string.IsNullOrEmpty(base64)||base64.Length>65536)
+   throw new IOException("Неверный размер блока данных");
   var bytes=Convert.FromBase64String(base64);
   if(session.ReceivedBytes+bytes.Length>4L*1024*1024*1024)
    throw new IOException("Размер архива превышает 4 ГиБ");
@@ -90,9 +102,10 @@ public sealed class P2pPackTransfer(Store store,GameService game,InstanceArchive
   await session.Stream.DisposeAsync();
   try
   {
-   if(!string.IsNullOrWhiteSpace(session.ExpectedSha256))
+   if(string.IsNullOrWhiteSpace(session.ExpectedSha256)||session.ExpectedSha256.Length!=64)
+    throw new IOException("Отсутствует контрольная сумма архива");
+   await using(var fs=File.OpenRead(session.Path))
    {
-    await using var fs=File.OpenRead(session.Path);
     var actual=Convert.ToHexString(await SHA256.HashDataAsync(fs)).ToLowerInvariant();
     if(!string.Equals(actual,session.ExpectedSha256,StringComparison.OrdinalIgnoreCase))
      throw new IOException("Контрольная сумма архива не совпала");

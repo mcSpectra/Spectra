@@ -8,7 +8,7 @@ $principal=New-Object Security.Principal.WindowsPrincipal($identity)
 $protectedInstall=$false
 foreach($root in @($env:ProgramFiles,${env:ProgramFiles(x86)})){if($root -and $initialTask.install.StartsWith($root.TrimEnd('\')+'\',[StringComparison]::OrdinalIgnoreCase)){$protectedInstall=$true}}
 if($protectedInstall -and -not $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)){
- $arguments='-NoProfile -ExecutionPolicy Bypass -File "'+$PSCommandPath+'" -JobFile "'+$JobFile+'"'
+ $arguments=@('-NoProfile','-ExecutionPolicy','Bypass','-File',$PSCommandPath,'-JobFile',$JobFile)
  Start-Process -FilePath 'powershell.exe' -Verb RunAs -WindowStyle Hidden -ArgumentList $arguments -ErrorAction Stop | Out-Null
  exit
 }
@@ -86,6 +86,17 @@ function RestartLauncher([bool]$recovery) {
  if($restartArgs.Count){$restart.ArgumentList=$restartArgs};if($task.background){$restart.WindowStyle='Hidden'};Start-Process @restart
 }
 try {
+ $installClean=($task.install -replace '/','\').TrimEnd('\')
+ if(-not $installClean -or $installClean.Length -lt 4 -or $installClean -match '^[A-Za-z]:$' -or $installClean.StartsWith($env:SystemRoot,[StringComparison]::OrdinalIgnoreCase) -or -not [SpectraUpdateFiles]::Exists((Under $installClean 'Spectra.exe'))){
+  throw 'Target install directory does not appear to be a valid Spectra installation'
+ }
+ if($task.hashesFile){
+  $preHashes=[SpectraUpdateFiles]::Read($task.hashesFile) | ConvertFrom-Json
+  foreach($entry in $preHashes.PSObject.Properties){
+   $staged=Under $task.publish $entry.Name
+   if(-not [SpectraUpdateFiles]::Exists($staged) -or [SpectraUpdateFiles]::Hash($staged) -ne $entry.Value){throw "Staged update integrity check failed before install: $($entry.Name)"}
+  }
+ }
  $running=Get-Process -Id $task.pid -ErrorAction SilentlyContinue
  if($running){Wait-Process -Id $task.pid -Timeout 45 -ErrorAction Stop}
  [SpectraUpdateFiles]::Directory($backup)

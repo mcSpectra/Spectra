@@ -10,7 +10,7 @@ namespace Spectra;
 
 public static class ChatMedia
 {
- static readonly HttpClient Http=new(new SocketsHttpHandler{AutomaticDecompression=DecompressionMethods.All,AllowAutoRedirect=true,MaxAutomaticRedirections=4,ConnectTimeout=TimeSpan.FromSeconds(5)}){Timeout=TimeSpan.FromSeconds(7)};
+ static readonly HttpClient Http=SecurityGuard.CreateSafePublicHttpClient(TimeSpan.FromSeconds(7));
  static readonly ConcurrentDictionary<string,object?> EmbedCache=new(StringComparer.OrdinalIgnoreCase);
 
  static ChatMedia()
@@ -20,31 +20,28 @@ public static class ChatMedia
   Http.DefaultRequestHeaders.AcceptLanguage.ParseAdd("ru-RU,ru;q=0.9,en-US;q=0.8,en;q=0.7");
  }
 
- static async Task<bool> IsSafePublicHost(Uri uri)
+ static Task<bool> IsSafePublicHost(Uri uri)=>SecurityGuard.IsSafePublicUriAsync(uri);
+
+ static async Task<(HttpResponseMessage? Response,Uri FinalUri)> SafeGetAsync(Uri initial,int maxRedirects=3)
  {
-  if(uri.Scheme!="https"||string.IsNullOrWhiteSpace(uri.Host)||!string.IsNullOrEmpty(uri.UserInfo))return false;
-  var host=uri.Host.ToLowerInvariant();
-  if(host is "localhost" or "0.0.0.0"||host.EndsWith(".local")||host.EndsWith(".internal"))return false;
-  try
+  var current=initial;
+  for(var hop=0;hop<=maxRedirects;hop++)
   {
-   var addrs=await Dns.GetHostAddressesAsync(host);
-   if(addrs.Length==0)return false;
-   foreach(var ip in addrs)
+   if(!await IsSafePublicHost(current).ConfigureAwait(false))return (null,current);
+   using var req=new HttpRequestMessage(HttpMethod.Get,current);
+   var resp=await Http.SendAsync(req,HttpCompletionOption.ResponseHeadersRead).ConfigureAwait(false);
+   var code=(int)resp.StatusCode;
+   if(code is 301 or 302 or 303 or 307 or 308 && resp.Headers.Location!=null)
    {
-    if(IPAddress.IsLoopback(ip))return false;
-    var b=ip.GetAddressBytes();
-    if(ip.AddressFamily==AddressFamily.InterNetwork)
-    {
-     if(b[0]==10||b[0]==127||b[0]==0||(b[0]==169&&b[1]==254)||(b[0]==172&&b[1]>=16&&b[1]<=31)||(b[0]==192&&b[1]==168)||(b[0]==100&&b[1]>=64&&b[1]<=127))return false;
-    }
-    else if(ip.AddressFamily==AddressFamily.InterNetworkV6)
-    {
-     if(ip.IsIPv6LinkLocal||ip.IsIPv6SiteLocal||ip.IsIPv6Multicast||(b[0]&0xfe)==0xfc)return false;
-    }
+    var next=resp.Headers.Location.IsAbsoluteUri?resp.Headers.Location:new Uri(current,resp.Headers.Location);
+    resp.Dispose();
+    if(next.Scheme!="https")return (null,current);
+    current=next;
+    continue;
    }
-   return true;
+   return (resp,current);
   }
-  catch{return false;}
+  return (null,current);
  }
 
  public static async Task<object> SearchGifs(string query,string klipyKey)
@@ -91,9 +88,9 @@ public static class ChatMedia
    var pageUrl=string.IsNullOrWhiteSpace(slug)
     ?"https://tenor.com/"
     :"https://tenor.com/search/"+Uri.EscapeDataString(slug)+"-gifs";
-   using var req=new HttpRequestMessage(HttpMethod.Get,pageUrl);
-   using var res=await Http.SendAsync(req);
-   if(res.IsSuccessStatusCode)
+   var (res,_)=await SafeGetAsync(new Uri(pageUrl));
+   using(res)
+   if(res!=null&&res.IsSuccessStatusCode)
    {
     var html=await res.Content.ReadAsStringAsync();
     var seenKeys=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -176,12 +173,14 @@ public static class ChatMedia
     }
    }
 
-   using var req=new HttpRequestMessage(HttpMethod.Get,uri);
-   using var resp=await Http.SendAsync(req,HttpCompletionOption.ResponseHeadersRead);
-   if(!resp.IsSuccessStatusCode)return null;
-   var ct=resp.Content.Headers.ContentType?.MediaType??"";
+   var (resp,finalUri)=await SafeGetAsync(uri);
+   if(resp==null)return null;
+   using var ownedResp=resp;
+   if(!ownedResp.IsSuccessStatusCode)return null;
+   uri=finalUri;
+   var ct=ownedResp.Content.Headers.ContentType?.MediaType??"";
    if(!ct.Contains("html",StringComparison.OrdinalIgnoreCase))return null;
-   await using var stream=await resp.Content.ReadAsStreamAsync();
+   await using var stream=await ownedResp.Content.ReadAsStreamAsync();
    var buf=new byte[131072];
    var total=0;
    while(total<buf.Length)

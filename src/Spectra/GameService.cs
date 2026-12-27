@@ -304,7 +304,8 @@ public sealed class GameService(Store store, Authentication auth, Action<object>
    var process=await launcher.BuildProcessAsync(version,new MLaunchOption{Session=session,JavaPath=java,MinimumRamMb=i.Settings.MinRam,MaximumRamMb=i.Settings.MaxRam,ScreenWidth=i.Settings.Width,ScreenHeight=i.Settings.Height,GameLauncherName="Spectra",GameLauncherVersion=BuildIdentity.Version});
    if(!string.IsNullOrEmpty(i.CustomJar))
    {
-    var customJarPath=Path.Combine(Path.GetDirectoryName(root)!,i.CustomJar);
+    if(!string.Equals(i.CustomJar,"custom-minecraft.jar",StringComparison.OrdinalIgnoreCase))throw new IOException("Некорректный путь custom-minecraft.jar");
+    var customJarPath=Store.SafePath(Path.GetDirectoryName(root)!,"custom-minecraft.jar");
     if(File.Exists(customJarPath))
     {
      var vanillaJar=Path.Combine(sharedLibraries.VersionsRoot,i.Version,i.Version+".jar");
@@ -315,7 +316,8 @@ public sealed class GameService(Store store, Authentication auth, Action<object>
    var elyName=client?.ElyName??(auth.IsOffline?auth.ActiveAccount?.ElyName:"");
    if(!string.IsNullOrEmpty(elyName)){try{var agent=await OfflineSkinBridge.Agent(store);var bridge=OfflineSkinBridge.Shared;await bridge.Register(client?.Name??auth.Profile.Str("name"),elyName);var arg="-javaagent:"+agent+"="+bridge.Url;if(process.StartInfo.ArgumentList.Count>0)process.StartInfo.ArgumentList.Insert(0,arg);else process.StartInfo.Arguments="\""+arg+"\" "+process.StartInfo.Arguments;}catch(Exception error) when(error is IOException or System.Net.Http.HttpRequestException or TaskCanceledException){emit(new{type="progress",instanceId=id,message="Ely.by недоступен. Запускаем игру со стандартным скином.",percent=100});}}
    if(targetKind!=""){
-    if(target.Contains('"')||target.Contains('\\')&&targetKind=="servers"||target.Any(char.IsControl))throw new IOException("Некорректная цель запуска");
+    if(target.Contains('"')||target.Any(char.IsControl))throw new IOException("Некорректная цель запуска");
+    if(targetKind=="servers"&&!SecurityGuard.IsStrictServerAddress(target))throw new IOException("Некорректный адрес сервера");
     var modern=Version.TryParse(i.Version,out var mc)&&mc>=new Version(1,20);
     if(targetKind=="worlds"){
      var world=new LibraryActions(store,this).PathFor(id,"worlds",target);if(!Directory.Exists(world))throw new IOException("Мир не найден");
@@ -365,12 +367,12 @@ public sealed class GameService(Store store, Authentication auth, Action<object>
   if(kind is "mods" or "resources" or "shaders")try
   {
    using var zip=ZipFile.OpenRead(p);var entry=zip.GetEntry("fabric.mod.json")??zip.GetEntry("quilt.mod.json");string iconName="";
-   if(entry!=null&&entry.Length<1024*1024){using var reader=new StreamReader(entry.Open());var n=JsonNode.Parse(reader.ReadToEnd())!;if(n["quilt_loader"]!=null)n=n["quilt_loader"]!;var info=n["metadata"]??n;label=info.Str("name");version=n.Str("version");game=(n["depends"] is JsonObject depends?depends.Str("minecraft"):"");var value=info["icon"];iconName=value is JsonObject variants?variants.OrderByDescending(v=>int.TryParse(v.Key,out var size)?size:0).FirstOrDefault().Value?.ToString()??"":value?.ToString()??"";}
+   if(entry!=null){var n=JsonNode.Parse(SecurityGuard.ReadEntryTextSafe(entry,512*1024))!;if(n["quilt_loader"]!=null)n=n["quilt_loader"]!;var info=n["metadata"]??n;label=info.Str("name");version=n.Str("version");game=(n["depends"] is JsonObject depends?depends.Str("minecraft"):"");var value=info["icon"];iconName=value is JsonObject variants?variants.OrderByDescending(v=>int.TryParse(v.Key,out var size)?size:0).FirstOrDefault().Value?.ToString()??"":value?.ToString()??"";}
    var toml=zip.GetEntry("META-INF/neoforge.mods.toml")??zip.GetEntry("META-INF/mods.toml");
-   if(toml!=null&&toml.Length<1024*1024){using var reader=new StreamReader(toml.Open());var text=reader.ReadToEnd();string Field(string key)=>System.Text.RegularExpressions.Regex.Match(text,@"(?m)^\s*"+key+"\\s*=\\s*\"([^\"]+)\"").Groups[1].Value;label=Field("displayName") is {Length:>0} display?display:label;version=Field("version");iconName=Field("logoFile");}
-   var legacy=zip.GetEntry("mcmod.info");if(legacy!=null&&legacy.Length<1024*1024){using var reader=new StreamReader(legacy.Open());var info=JsonNode.Parse(reader.ReadToEnd());var mod=(info as JsonArray)?.FirstOrDefault()??info?["modList"]?.AsArray().FirstOrDefault();if(mod!=null){label=mod.Str("name");version=mod.Str("version");if(iconName=="")iconName=mod.Str("logoFile");}}
+   if(toml!=null){var text=SecurityGuard.ReadEntryTextSafe(toml,512*1024);string Field(string key)=>System.Text.RegularExpressions.Regex.Match(text,@"(?m)^\s*"+key+"\\s*=\\s*\"([^\"]+)\"").Groups[1].Value;label=Field("displayName") is {Length:>0} display?display:label;version=Field("version");iconName=Field("logoFile");}
+   var legacy=zip.GetEntry("mcmod.info");if(legacy!=null){var info=JsonNode.Parse(SecurityGuard.ReadEntryTextSafe(legacy,512*1024));var mod=(info as JsonArray)?.FirstOrDefault()??info?["modList"]?.AsArray().FirstOrDefault();if(mod!=null){label=mod.Str("name");version=mod.Str("version");if(iconName=="")iconName=mod.Str("logoFile");}}
    var image=(iconName.Length>0?zip.GetEntry(iconName.TrimStart('/')):null)??zip.GetEntry("pack.png")??zip.Entries.FirstOrDefault(e=>e.FullName.EndsWith("/icon.png",StringComparison.OrdinalIgnoreCase)||e.FullName.EndsWith("/logo.png",StringComparison.OrdinalIgnoreCase));
-   if(image!=null&&image.Length is >0 and <524288&&image.FullName.EndsWith(".png",StringComparison.OrdinalIgnoreCase)){using var stream=image.Open();using var ms=new MemoryStream();stream.CopyTo(ms);var bytes=ms.ToArray();if(bytes.Length>=8&&bytes.AsSpan(0,8).SequenceEqual(new byte[]{137,80,78,71,13,10,26,10})){var cache=Path.Combine(store.Root,"cache","content-icons");Directory.CreateDirectory(cache);var cached=Path.Combine(cache,Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(bytes))+".png");if(!File.Exists(cached))File.WriteAllBytes(cached,bytes);icon=Asset(cached);}}
+   if(image!=null&&image.FullName.EndsWith(".png",StringComparison.OrdinalIgnoreCase)){var bytes=SecurityGuard.ReadEntryBytesSafe(image,512*1024);if(bytes.Length>=8&&bytes.AsSpan(0,8).SequenceEqual(new byte[]{137,80,78,71,13,10,26,10})){var cache=Path.Combine(store.Root,"cache","content-icons");Directory.CreateDirectory(cache);var cached=Path.Combine(cache,Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(bytes))+".png");if(!File.Exists(cached))File.WriteAllBytes(cached,bytes);icon=Asset(cached);}}
   }catch(Exception ex) when(ex is IOException or InvalidDataException or JsonException or InvalidOperationException or ArgumentException){}
   return new{side=kind=="mods"?store.Get(Path.GetFileName(Path.GetDirectoryName(root))!).ModSides.GetValueOrDefault(name,InstanceServer.ModSide(p)):"",name,label=string.IsNullOrEmpty(label)?name:label,version,game,icon,path=Path.GetRelativePath(root,p),enabled=!p.EndsWith(".disabled",StringComparison.OrdinalIgnoreCase),size=new System.IO.FileInfo(p).Length,modified=File.GetLastWriteTimeUtc(p),image=kind=="screenshots"?Asset(p):""};
  }

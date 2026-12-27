@@ -140,11 +140,14 @@ public partial class MainWindow
   view.ZoomFactor=Math.Clamp(store.Config.InterfaceScale,0.65,1.5);
   core.SetVirtualHostNameToFolderMapping("app.spectra.local",Path.Combine(AppContext.BaseDirectory,"Web"),CoreWebView2HostResourceAccessKind.DenyCors);
   core.SetVirtualHostNameToFolderMapping("data.spectra.local",store.Root,CoreWebView2HostResourceAccessKind.DenyCors);
+  core.AddWebResourceRequestedFilter("https://data.spectra.local/*",CoreWebView2WebResourceContext.All);
+  core.WebResourceRequested+=(_,e)=>{if(!Uri.TryCreate(e.Request.Uri,UriKind.Absolute,out var reqUri)||!SecurityGuard.IsAllowedDataAssetPath(reqUri.AbsolutePath))e.Response=core.Environment.CreateWebResourceResponse(null,403,"Forbidden","");};
   core.SetVirtualHostNameToFolderMapping("skins.spectra.local",Path.Combine(store.Root,"skins"),CoreWebView2HostResourceAccessKind.Allow);
   core.SetVirtualHostNameToFolderMapping("media.spectra.local",mediaLibrary.Root,CoreWebView2HostResourceAccessKind.Allow);
   core.SetVirtualHostNameToFolderMapping("fonts.spectra.local",Path.Combine(store.Root,"fonts"),CoreWebView2HostResourceAccessKind.Allow);
   core.NavigationStarting+=(_,e)=>{if(!e.Uri.StartsWith("https://app.spectra.local/",StringComparison.OrdinalIgnoreCase))e.Cancel=true;};
   core.NewWindowRequested+=(_,e)=>e.Handled=true;
+  core.PermissionRequested+=(_,e)=>e.State=CoreWebView2PermissionState.Deny;
 
   var entry=(win,core);
   prismChildren.Add(entry);

@@ -23,7 +23,7 @@ public sealed partial class CatalogService(Store store,GameService game,Action<o
   foreach(var tag in tags)facets.Add(new[]{"categories:"+tag});
   var warnings=new List<string>();var results=new List<CatalogItem>();
   try{var n=await Net.Get("https://api.modrinth.com/v2/search?query="+Q(query)+"&limit=24&offset="+offset+"&index=downloads&facets="+Q(JsonSerializer.Serialize(facets)));results.AddRange(n["hits"]!.AsArray().Select(x=>new CatalogItem("modrinth",x.Str("project_id"),x.Str("title"),x.Str("description"),x.Str("icon_url"),x?["downloads"]?.GetValue<long>()??0,Author:x.Str("author"),Slug:x.Str("slug"))));}catch(Exception){warnings.Add("Modrinth сейчас недоступен");}
-  if(string.IsNullOrWhiteSpace(store.Config.CurseForgeKey))warnings.Add("CurseForge: добавьте API-ключ в настройках");
+  if(!Net.HasCurseForgeAccess(store))warnings.Add("CurseForge: добавьте API-ключ в настройках");
   else try
   {
    var classId=kind switch{"mods"=>6,"resources"=>12,"shaders"=>6552,_=>4471};
@@ -50,7 +50,7 @@ public sealed partial class CatalogService(Store store,GameService game,Action<o
   return result;
  }
  static int LoaderNumber(string loader)=>loader switch{"forge"=>1,"fabric"=>4,"quilt"=>5,"neoforge"=>6,_=>0};
- async Task<JsonNode> Curse(string url){using var req=new HttpRequestMessage(HttpMethod.Get,url);req.Headers.Add("x-api-key",store.Config.CurseForgeKey);return await Net.Send(req);}
+ async Task<JsonNode> Curse(string url)=>await Net.CurseSendAsync(store,HttpMethod.Get,url);
  public async Task<object> Details(string source,string id,string kind,string instanceId)
  {
   if(!System.Text.RegularExpressions.Regex.IsMatch(id,@"\A[A-Za-z0-9_-]{1,100}\z"))throw new IOException("Неверный проект");if(kind is not ("mods" or "shaders" or "resources" or "modpacks"))throw new IOException("Неизвестная категория");
@@ -145,7 +145,7 @@ public sealed partial class CatalogService(Store store,GameService game,Action<o
   await installation.WaitAsync(); Instance? instance=null;
   try
   {
-   using var zip=ZipFile.OpenRead(path);var index=zip.GetEntry("modrinth.index.json")??throw new IOException("Это не .mrpack");using var reader=new StreamReader(index.Open());var n=JsonNode.Parse(await reader.ReadToEndAsync())!;
+   using var zip=ZipFile.OpenRead(path);var index=zip.GetEntry("modrinth.index.json")??throw new IOException("Это не .mrpack");var n=JsonNode.Parse(await SecurityGuard.ReadEntryTextSafeAsync(index,4*1024*1024))!;
    if(n.Str("game")!="minecraft")throw new IOException("Модпак не для Minecraft");
    var dependencies=n["dependencies"]!;var mc=dependencies.Str("minecraft");await game.Metadata(mc);
    instance=new Instance{CreatedAt=DateTime.UtcNow,Name=n.Str("name"),Version=mc,Settings=store.Config.Defaults with{}};
@@ -157,12 +157,15 @@ public sealed partial class CatalogService(Store store,GameService game,Action<o
     var downloads=f?["downloads"]?.AsArray()??throw new IOException("Нет адреса загрузки");var url=downloads.FirstOrDefault()?.ToString()??"";
     var host=new Uri(url).Host;
     if(!new[]{"cdn.modrinth.com","github.com","raw.githubusercontent.com"}.Contains(host)&&!host.EndsWith(".githubusercontent.com"))throw new IOException("Неизвестный источник модпака: "+host);
-    emit(new{type="progress",instanceId=instance.Id,message=f.Str("path"),percent=0});await Net.Download(url,Store.SafePath(root,f.Str("path")),f?["hashes"].Str("sha512"),"SHA512");
+    var relPath=f.Str("path");
+    if(SecurityGuard.IsDangerousExecutable(relPath))throw new IOException("Модпак содержит потенциально опасный файл: "+Path.GetFileName(relPath));
+    emit(new{type="progress",instanceId=instance.Id,message=relPath,percent=0});await Net.Download(url,Store.SafePath(root,relPath),f?["hashes"].Str("sha512"),"SHA512");
    }
    long expanded=0;
    foreach(var e in zip.Entries.Where(e=>e.FullName.StartsWith("overrides/")||e.FullName.StartsWith("client-overrides/")))
    {
-    if(e.FullName.EndsWith('/'))continue;expanded+=e.Length;if(expanded>2L*1024*1024*1024)throw new IOException("Распакованный модпак слишком большой");var relative=e.FullName[(e.FullName.IndexOf('/')+1)..];var dest=Store.SafePath(root,relative);Directory.CreateDirectory(Path.GetDirectoryName(dest)!);e.ExtractToFile(dest,true);
+    if(e.FullName.EndsWith('/'))continue;var relative=e.FullName[(e.FullName.IndexOf('/')+1)..];var dest=Store.SafePath(root,relative);
+    expanded=await SecurityGuard.ExtractEntrySafeAsync(e,dest,expanded,2L*1024*1024*1024,512L*1024*1024,blockExecutables:true);
    }
    store.Config.Instances.Add(instance);store.Save();return instance;
   }
@@ -174,12 +177,12 @@ public sealed partial class CatalogService(Store store,GameService game,Action<o
   await installation.WaitAsync();Instance? instance=null;
   try
   {
-   using var zip=ZipFile.OpenRead(path);var entry=zip.GetEntry("manifest.json")??throw new IOException("Нет manifest.json CurseForge");using var reader=new StreamReader(entry.Open());var n=JsonNode.Parse(await reader.ReadToEndAsync())!;
+   using var zip=ZipFile.OpenRead(path);var entry=zip.GetEntry("manifest.json")??throw new IOException("Нет manifest.json CurseForge");var n=JsonNode.Parse(await SecurityGuard.ReadEntryTextSafeAsync(entry,4*1024*1024))!;
    var minecraft=n["minecraft"]!;var mc=minecraft.Str("version");await game.Metadata(mc);instance=new Instance{CreatedAt=DateTime.UtcNow,Name=n.Str("name"),Version=mc,Settings=store.Config.Defaults with{}};
    var loader=minecraft["modLoaders"]?.AsArray().FirstOrDefault(x=>x?["primary"]?.GetValue<bool>()==true)??minecraft["modLoaders"]?.AsArray().FirstOrDefault();
    if(loader!=null){var id=loader.Str("id");var separator=id.IndexOf('-');if(separator<0)throw new IOException("Неизвестный загрузчик модпака");instance.Loader=id[..separator];instance.LoaderVersion=id[(separator+1)..];if(instance.Loader is not ("forge" or "neoforge" or "fabric" or "quilt"))throw new IOException("Загрузчик не поддерживается");}
    var root=store.Folder(instance);var files=n["files"]!.AsArray();if(files.Count>10000)throw new IOException("Слишком много файлов");
-   if(files.Count>0&&string.IsNullOrWhiteSpace(store.Config.CurseForgeKey))throw new IOException("Для импорта CurseForge нужен API-ключ");
+   if(files.Count>0&&!Net.HasCurseForgeAccess(store))throw new IOException("Для импорта CurseForge нужен API-ключ или сервер Spectra");
    foreach(var item in files)
    {
     var file=(await Curse("https://api.curseforge.com/v1/mods/"+Q(item.Str("projectID"))+"/files/"+Q(item.Str("fileID"))))["data"]!;
@@ -190,7 +193,7 @@ public sealed partial class CatalogService(Store store,GameService game,Action<o
     var rawName=file.Str("fileName").Trim();
     var filename=Path.GetFileName(rawName.Replace('\\','/'));
     foreach(var bad in Path.GetInvalidFileNameChars())filename=filename.Replace(bad,'_');
-    if(string.IsNullOrWhiteSpace(filename)||filename is "." or "..")throw new IOException("Неподдерживаемый файл модпака CurseForge");
+    if(string.IsNullOrWhiteSpace(filename)||filename is "." or ".."||SecurityGuard.IsDangerousExecutable(filename))throw new IOException("Неподдерживаемый файл модпака CurseForge");
     var (folder,kind)=classId switch{
      12=>("resourcepacks","resources"),
      6552=>("shaderpacks","shaders"),
@@ -201,12 +204,14 @@ public sealed partial class CatalogService(Store store,GameService game,Action<o
     };
     var download=file.Str("downloadUrl");if(string.IsNullOrWhiteSpace(download)){var page=project["links"].Str("websiteUrl").TrimEnd('/')+"/files/"+fileId+"/download";var blockedHash=file["hashes"]?.AsArray().FirstOrDefault(x=>x?["algo"]?.GetValue<int>()==1)?.Str("value")??"";if(blockedHash=="")throw new IOException("CurseForge не предоставил контрольную сумму для "+filename);instance.PendingManualFiles.Add(new PendingPackFile{ProjectId=projectId,FileId=fileId,Name=filename,Folder=folder,Hash=blockedHash,PageUrl=page,Icon=project["logo"].Str("thumbnailUrl"),Kind=kind,Version=mc});continue;}
     emit(new{type="progress",instanceId=instance.Id,message=file.Str("fileName"),percent=0});var sha=file["hashes"]?.AsArray().FirstOrDefault(x=>x?["algo"]?.GetValue<int>()==1)?.Str("value");
+    if(!Uri.TryCreate(download,UriKind.Absolute,out var dlUri)||dlUri.Scheme!="https"||(!dlUri.Host.EndsWith(".forgecdn.net",StringComparison.OrdinalIgnoreCase)&&!dlUri.Host.EndsWith(".curseforge.com",StringComparison.OrdinalIgnoreCase)))throw new IOException("Неизвестный хост загрузки CurseForge: "+(dlUri?.Host??""));
     await Net.Download(download,Store.SafePath(root,folder+"/"+filename),sha);
    }
-   var overrides=n.Str("overrides");if(string.IsNullOrWhiteSpace(overrides))overrides="overrides";
+   var overrides=n.Str("overrides").Replace('\\','/').Trim('/');if(string.IsNullOrWhiteSpace(overrides)||overrides.Contains(".."))overrides="overrides";
    long expanded=0;foreach(var file in zip.Entries.Where(e=>e.FullName.StartsWith(overrides+"/")))
    {
-    if(file.FullName.EndsWith('/'))continue;expanded+=file.Length;if(expanded>2L*1024*1024*1024)throw new IOException("Модпак слишком большой");var dest=Store.SafePath(root,file.FullName[(overrides.Length+1)..]);Directory.CreateDirectory(Path.GetDirectoryName(dest)!);file.ExtractToFile(dest,true);
+    if(file.FullName.EndsWith('/'))continue;var dest=Store.SafePath(root,file.FullName[(overrides.Length+1)..]);
+    expanded=await SecurityGuard.ExtractEntrySafeAsync(file,dest,expanded,2L*1024*1024*1024,512L*1024*1024,blockExecutables:true);
    }
    store.Config.Instances.Add(instance);store.Save();return instance;
   }

@@ -24,16 +24,15 @@ public sealed class ContentMigration(Store store,Action<object> emit)
  static string BaseName(string fileName)=>fileName.EndsWith(".disabled",StringComparison.OrdinalIgnoreCase)?fileName[..^9]:fileName;
  async Task<JsonNode?> PostJson(string url,object payload,bool curseForge=false)
  {
-  using var req=new HttpRequestMessage(HttpMethod.Post,url){Content=new StringContent(JsonSerializer.Serialize(payload),Encoding.UTF8,"application/json")};
-  if(curseForge&&!string.IsNullOrWhiteSpace(store.Config.CurseForgeKey))req.Headers.Add("x-api-key",store.Config.CurseForgeKey);
+  var content=new StringContent(JsonSerializer.Serialize(payload),Encoding.UTF8,"application/json");
+  if(curseForge)return Net.HasCurseForgeAccess(store)?await Net.CurseSendAsync(store,HttpMethod.Post,url,content):null;
+  using var req=new HttpRequestMessage(HttpMethod.Post,url){Content=content};
   return await Net.Send(req);
  }
  async Task<JsonNode?> GetCurse(string url)
  {
-  if(string.IsNullOrWhiteSpace(store.Config.CurseForgeKey))return null;
-  using var req=new HttpRequestMessage(HttpMethod.Get,url);
-  req.Headers.Add("x-api-key",store.Config.CurseForgeKey);
-  return await Net.Send(req);
+  if(!Net.HasCurseForgeAccess(store))return null;
+  return await Net.CurseSendAsync(store,HttpMethod.Get,url);
  }
  public sealed record DisabledOrigin(string Version,string Loader);
  public async Task<MigrationResult> MigrateFolder(string root,string targetVersion,string targetLoader,Dictionary<string,ContentTrack>? trackedSources,Dictionary<string,string>? modSides,string instanceId,bool keepIncompatible=true,string fromVersion="",string fromLoader="")
