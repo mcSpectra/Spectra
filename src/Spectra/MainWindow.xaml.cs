@@ -44,12 +44,13 @@ public partial class MainWindow : Window
  }
  [StructLayout(LayoutKind.Sequential)] struct NativePoint{public int X,Y;}
  [StructLayout(LayoutKind.Sequential)] struct MinMaxInfo{public NativePoint Reserved,MaxSize,MaxPosition,MinTrackSize,MaxTrackSize;}
- bool librarySized;Rect? entryPreviousBounds;WindowState entryPreviousState;
- void CompactEntry(){if(entryPreviousBounds!=null)return;if(fullscreen)ToggleFullscreen();if(librarySized){entryPreviousBounds=WindowState==WindowState.Normal?new Rect(Left,Top,Width,Height):RestoreBounds;entryPreviousState=WindowState;}WindowState=WindowState.Normal;librarySized=false;MinWidth=520;MinHeight=400;Width=600;Height=470;var work=System.Windows.Forms.Screen.FromHandle(new WindowInteropHelper(this).Handle).WorkingArea;var matrix=PresentationSource.FromVisual(this)?.CompositionTarget?.TransformFromDevice??System.Windows.Media.Matrix.Identity;var origin=matrix.Transform(new Point(work.Left,work.Top));var size=matrix.Transform(new Point(work.Width,work.Height));Left=origin.X+(size.X-Width)/2;Top=origin.Y+(size.Y-Height)/2;}
- void ExpandLibrary()
+ bool librarySized,pendingExpandOnShow;Rect? entryPreviousBounds;WindowState entryPreviousState;
+ void CompactEntry(){if(entryPreviousBounds!=null)return;if(fullscreen)ToggleFullscreen();if(librarySized){entryPreviousBounds=WindowState==WindowState.Normal?new Rect(Left,Top,Width,Height):RestoreBounds;entryPreviousState=WindowState;}WindowState=WindowState.Normal;librarySized=false;pendingExpandOnShow=false;MinWidth=520;MinHeight=400;Width=600;Height=470;var work=System.Windows.Forms.Screen.FromHandle(new WindowInteropHelper(this).Handle).WorkingArea;var matrix=PresentationSource.FromVisual(this)?.CompositionTarget?.TransformFromDevice??System.Windows.Media.Matrix.Identity;var origin=matrix.Transform(new Point(work.Left,work.Top));var size=matrix.Transform(new Point(work.Width,work.Height));Left=origin.X+(size.X-Width)/2;Top=origin.Y+(size.Y-Height)/2;}
+ void ExpandLibrary(bool forceResize=false)
  {
-  if(entryPreviousBounds is Rect saved){entryPreviousBounds=null;MinWidth=Math.Min(900,saved.Width);MinHeight=Math.Min(580,saved.Height);Left=saved.Left;Top=saved.Top;Width=saved.Width;Height=saved.Height;WindowState=entryPreviousState;librarySized=true;return;}
-  if(librarySized||fullscreen)return;librarySized=true;
+  if(!IsVisible||PresentationSource.FromVisual(this)==null){pendingExpandOnShow=true;return;}
+  if(entryPreviousBounds is Rect saved){entryPreviousBounds=null;pendingExpandOnShow=false;MinWidth=Math.Min(900,saved.Width);MinHeight=Math.Min(580,saved.Height);Left=saved.Left;Top=saved.Top;Width=saved.Width;Height=saved.Height;WindowState=entryPreviousState;librarySized=true;return;}
+  if((librarySized&&!forceResize)||fullscreen)return;librarySized=true;pendingExpandOnShow=false;
   var screen=System.Windows.Forms.Screen.FromHandle(new WindowInteropHelper(this).Handle).WorkingArea;
   var transform=PresentationSource.FromVisual(this)?.CompositionTarget?.TransformFromDevice??System.Windows.Media.Matrix.Identity;
   var area=transform.Transform(new Point(screen.Left,screen.Top));
@@ -57,6 +58,17 @@ public partial class MainWindow : Window
   MinWidth=Math.Min(900,size.X);MinHeight=Math.Min(580,size.Y);
   Width=Math.Min(1100,Math.Max(MinWidth,size.X*.85));Height=Math.Min(720,Math.Max(MinHeight,size.Y*.85));
   Left=area.X+(size.X-Width)/2;Top=area.Y+(size.Y-Height)/2;
+ }
+ public void RestoreFromBackground()
+ {
+  var wasBackground=backgroundPending;
+  backgroundPending=false;
+  Opacity=1;ShowInTaskbar=true;ShowActivated=true;
+  if(!IsVisible)Show();
+  if(WindowState==WindowState.Minimized)WindowState=WindowState.Normal;
+  if(wasBackground&&store.Config.LauncherFullscreen&&!fullscreen)ToggleFullscreen();
+  else if(pendingExpandOnShow||(!librarySized&&auth.HasSavedAccount))ExpandLibrary(forceResize:true);
+  Activate();
  }
  readonly ConcurrentQueue<string> logQueue=new();
  readonly DispatcherTimer logTimer=new(){Interval=TimeSpan.FromMilliseconds(100)};
@@ -138,7 +150,7 @@ readonly DispatcherTimer socialPollTimer=new(){Interval=TimeSpan.FromSeconds(2.5
   {
    var env=await CoreWebView2Environment.CreateAsync(null,Path.Combine(store.Root,"webview"));webEnv=env;await Browser.EnsureCoreWebView2Async(env);
    var core=Browser.CoreWebView2;
-   Activated+=(_,_)=>UpdateBrowserMemoryTarget();Deactivated+=(_,_)=>UpdateBrowserMemoryTarget();IsVisibleChanged+=(_,_)=>UpdateBrowserMemoryTarget();StateChanged+=(_,_)=>UpdateBrowserMemoryTarget();UpdateBrowserMemoryTarget();Closed+=(_,_)=>Browser.Dispose();
+   Activated+=(_,_)=>UpdateBrowserMemoryTarget();Deactivated+=(_,_)=>UpdateBrowserMemoryTarget();IsVisibleChanged+=(_,_)=>{UpdateBrowserMemoryTarget();if(IsVisible&&pendingExpandOnShow)Dispatcher.BeginInvoke(new Action(()=>ExpandLibrary(forceResize:true)));};StateChanged+=(_,_)=>UpdateBrowserMemoryTarget();UpdateBrowserMemoryTarget();Closed+=(_,_)=>Browser.Dispose();
    core.Settings.AreBrowserAcceleratorKeysEnabled=false;core.Settings.AreDefaultContextMenusEnabled=false;core.Settings.AreDevToolsEnabled=false;core.Settings.IsStatusBarEnabled=false;
    core.SetVirtualHostNameToFolderMapping("app.spectra.local",Path.Combine(AppContext.BaseDirectory,"Web"),CoreWebView2HostResourceAccessKind.DenyCors);
    core.SetVirtualHostNameToFolderMapping("data.spectra.local",store.Root,CoreWebView2HostResourceAccessKind.DenyCors);

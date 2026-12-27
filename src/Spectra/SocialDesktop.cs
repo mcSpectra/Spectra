@@ -34,7 +34,7 @@ public sealed partial class SocialDesktop:IDisposable
   main.Closing+=(_,e)=>{if(!quitting){e.Cancel=true;main.Hide();}};Application.Current.SessionEnding+=(_,_)=>quitting=true;
  }
  public void RefreshLanguage(){if(disposed)return;tray.Text=localize("Spectra · работает в фоне");if(dismissAll!=null)dismissAll.Content=localize("Скрыть все уведомления");if(trayMenu?.IsOpen==true)PopulateTray(trayMenu);}
- public void Show(){main.Show();if(main.WindowState==WindowState.Minimized)main.WindowState=WindowState.Normal;main.Activate();}
+ public void Show(){if(main is MainWindow mw){mw.RestoreFromBackground();return;}main.Show();if(main.WindowState==WindowState.Minimized)main.WindowState=WindowState.Normal;main.Activate();}
  static SolidColorBrush Ink(byte r,byte g,byte b)=>new(Color.FromRgb(r,g,b));
  Button PixelButton(string label,bool primary=false)
  {

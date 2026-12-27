@@ -59,7 +59,7 @@ public sealed class ContentCatalog(Store store)
    var files=(await Curse("mods/"+projectId+"/files?pageSize=50"))["data"]?.AsArray()??[];
    var file=files.Where(f=>f?["isAvailable"]?.GetValue<bool>()!=false).OrderByDescending(f=>f.Str("fileDate")).FirstOrDefault(f=>ValidExtension(Path.GetExtension(f.Str("fileName")).ToLowerInvariant(),data.Str("edition"),kind));
    if(file!=null){displayName=project.Str("name");url=file.Str("downloadUrl");hash=(file["hashes"]?.AsArray()??[]).FirstOrDefault(x=>x?["algo"]?.GetValue<int>()==1).Str("value");}
-   if(url=="")return new{status="manualDownload",url=project["links"].Str("websiteUrl"),message="Автор или каталог не предоставляет прямую загрузку подходящего файла. Скачайте его на CurseForge и импортируйте в Spectra."};
+   if(url==""){var site=project["links"].Str("websiteUrl").TrimEnd('/');var fileId=file?.Str("id")??"";var manualUrl=string.IsNullOrEmpty(site)||string.IsNullOrEmpty(fileId)?site:site+"/download/"+Uri.EscapeDataString(fileId);return new{status="manualDownload",url=manualUrl,message="Автор или каталог не предоставляет прямую загрузку подходящего файла. Скачайте его на CurseForge и импортируйте в Spectra."};}
   }else throw new IOException("Источник каталога недоступен");
 
   if(!Uri.TryCreate(url,UriKind.Absolute,out var uri)||!AllowedDownload(source.Id,uri))throw new IOException("Неизвестный сервер загрузки");
